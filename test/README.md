@@ -337,6 +337,15 @@ restart-helper test, not necessary for this suite's application regression check
   runtime status and does not restart or focus the working app. Evidence:
   `reviews/2026-11-26/launcher-readiness-verification.json`.
 
+- `printerTransportLan.test.js` uses a loopback printer that sends status before
+  reading the job to reproduce a TCP reset caused by immediate socket teardown.
+  It verifies complete delivery and graceful closure, plus bounded idle cleanup,
+  early disconnects, timeouts and errors without resending. Queue, renderer and
+  browser/desktop receipt tests retain background printing and payment controls.
+  The physical diagnostic was a separate synthetic test; the live application
+  still needs a restart to load the repaired transport. Evidence:
+  `reviews/2026-11-30/printer-lan-verification.json`.
+
 Passing these checks does not prove an untested live KSIS change, printer,
 network outage or production deployment works. Never run live save/restore/
 restart actions without separate authorization.

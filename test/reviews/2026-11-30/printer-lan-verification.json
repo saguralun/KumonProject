@@ -1,0 +1,54 @@
+{
+  "date": "2026-11-30",
+  "baseCommit": "8af778071f92cd9bd712268a5d9cf33e7b3371d3",
+  "request": "Diagnose test and receipt printing failures on the main PC and other PCs.",
+  "productionDataWrites": false,
+  "productionSchemaChanges": false,
+  "realReceiptOrPaymentOrKsisSave": false,
+  "commitPushOrProductionRestart": false,
+  "before": {
+    "localReproductions": 3,
+    "receivedBytesPerRun": 0,
+    "receiverError": "ECONNRESET",
+    "senderIncorrectlyReportedSuccess": true,
+    "cause": "The sender destroyed the socket immediately after its write callback, before graceful EOF; unread peer status could reset the connection."
+  },
+  "change": [
+    "Drain incoming status replies, submit the payload with socket.end(buffer), and retain the connection through graceful closure.",
+    "Preserve the existing sendViaLan(buffer, host, port) interface and five-second inactivity timeout.",
+    "Reject connection, early-close and transport errors; never retry a print automatically.",
+    "After the write is flushed, bound idle cleanup for a peer leaving its side open. Submission is not a guarantee of physical paper output.",
+    "No changes to receipt bytes, receipt numbering, payment data, print queue ordering, USB transport or network settings."
+  ],
+  "after": {
+    "serviceTestsPassed": 23,
+    "browserAndDesktopUiTestsPassed": 22,
+    "localReproductionsWithRepairedTransport": 3,
+    "receivedBytesPerRun": 12608,
+    "gracefulClosureEveryRun": true
+  },
+  "physicalCheck": {
+    "syntheticDiagnosticPrintsSent": 1,
+    "payload": "Existing RAW PRINT TEST, without student or payment data",
+    "method": "Standalone graceful LAN connection, separate from the running application",
+    "userConfirmedPaperOutput": true,
+    "liveApplicationHasLoadedFix": false,
+    "otherPcsDirectlyTested": false
+  },
+  "networkFindings": [
+    "The main PC can reach the Ethernet printer through its Wi-Fi extender.",
+    "The printer's read-only configuration reports a static IP with DHCP disabled.",
+    "The earlier cached address initially refused connections; after the printer power cycle it accepted them. A changed observed MAC does not establish whether an IP conflict or extender behavior caused that earlier state."
+  ],
+  "evidence": [
+    "logs/printer-close-before.json",
+    "logs/printer-close-after.json",
+    "logs/round4-printer-lan-fixed.log",
+    "logs/round4-printer-lan-ui.log"
+  ],
+  "notes": [
+    "Automated UI calls used synthetic APIs, separate profiles and simulated printers; no real database was used.",
+    "Existing Windows USB jobs were left untouched.",
+    "Restart and a normal in-app test print remain to verify deployment; other PCs need the repaired version before that verification."
+  ]
+}
