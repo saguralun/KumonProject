@@ -357,6 +357,19 @@ restart-helper test, not necessary for this suite's application regression check
   protects later menu/Guest focus. Evidence:
   `reviews/2026-12-04/resume-absent-focus-verification.json`.
 
+- `backupRestoreService.test.js` covers local archive inspection/generation,
+  archive-scoped dependency preparation and one `psql` transaction for both
+  preparation and restored SQL. Startup files are ignored, errors stop the
+  transaction, no command is retried, and temporary cleanup cannot turn an
+  already committed Restore into a reported database failure. Existing Backup
+  confirmation, recovery archive, HTTP permissions and download tests remain.
+  `support/restoreCrossCenterDatabaseChecks.js` reproduces the role FK naming
+  failure on two private databases, verifies both naming directions and repeat
+  restores, and checks rollback after an external dependency or failed COPY.
+  It runs in the verified disposable PostgreSQL cluster; `TEST_RESTORE_ONLY=1`
+  selects just these checks. No production backup is imported by the tests.
+  Evidence: `reviews/2026-12-04/cross-center-restore-verification.json`.
+
 Passing these checks does not prove an untested live KSIS change, printer,
 network outage or production deployment works. Never run live save/restore/
 restart actions without separate authorization.

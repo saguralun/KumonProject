@@ -23,6 +23,7 @@ import { assertPasswordResetDatabaseSafety } from './support/authPasswordResetDa
 import { assertStockReceiveRetryDatabaseSafety } from './support/stockReceiveRetryDatabaseChecks.js';
 import { checkConcurrentPermissions, checkAccountSeparation } from './support/accountSeparationDatabaseChecks.js';
 import { listRoles, deleteRole } from '../services/roleService.js';
+import { checkCrossCenterRestore } from './support/restoreCrossCenterDatabaseChecks.js';
 
 const run = promisify(execFile);
 const enabled = process.platform === 'win32' && process.env.TEST_ISOLATED_PG === '1';
@@ -60,6 +61,10 @@ test('Transactions, migrations, concurrent payments/stock/WS and failed restore 
         // Intercept EVERY service query before calling any application service.
         t.mock.method(productionPool, 'query', (...args) => database.query(...args));
         t.mock.method(productionPool, 'connect', (...args) => database.connect(...args));
+        if (process.env.TEST_RESTORE_ONLY === '1') {
+            await checkCrossCenterRestore(t, {database, bin, root, environment, run});
+            return;
+        }
         await database.query('CREATE SCHEMA kumon');
         for (const name of ['001_create_master_tables.sql', '002_insert_master_data.sql', '003_create_transaction_tables.sql']) {
             await database.query(await fs.readFile(path.join('database', name), 'utf8'));
@@ -938,6 +943,7 @@ test('Transactions, migrations, concurrent payments/stock/WS and failed restore 
                 assert.equal((await database.query('SELECT COUNT(*)::int AS n FROM kumon.billing_detail WHERE enrollment_id=$1', [id])).rows[0].n, 0);
             } finally { await database.query(migration); }
         });
+        await checkCrossCenterRestore(t, {database, bin, root, environment, run});
         await t.test('A restore that fails during COPY rolls back its earlier drops and preserves the original rows', async () => {
             await database.query(`CREATE SCHEMA restore_probe;
                 CREATE FUNCTION restore_probe.allowed(integer) RETURNS boolean LANGUAGE sql IMMUTABLE AS 'SELECT TRUE';

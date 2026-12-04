@@ -7,6 +7,7 @@ import pool from '../config/db.js';
 import { refreshAccountSession, requireAdmin, requireStaff } from '../middleware/auth.js';
 import systemRoutes from '../routes/systemRoutes.js';
 import { restoreBackupFile } from '../services/backupService.js';
+import {restoreInput, restoreCommandFixture} from './support/restoreCommandFixture.js';
 import { requireUpdateAccess } from '../middleware/updateAccess.js';
 
 test('Existing sessions immediately lose access after account deactivation or role reduction, including uppercase URLs', async (t) => {
@@ -95,10 +96,11 @@ test('Update access rejects remote non-admins, cross-origin calls and rebinding 
 });
 
 test('Restore invokes one atomic transaction and aborts on the first error, without running a real restore', async () => {
-    const calls = [];
-    const input = { executable: 'fake-pg_restore', host: 'test-host', port: 5432, user: 'test-user', dbName: 'isolated-test', tempFile: 'test.backup', env: {} };
-    await restoreBackupFile(input, async (...args) => calls.push(args));
-    assert.ok(calls[0][1].includes('--single-transaction')); assert.ok(calls[0][1].includes('--exit-on-error'));
-    assert.ok(calls[0][1].includes('--clean')); assert.equal(calls[0][1].at(-1), 'test.backup');
-    await assert.rejects(restoreBackupFile(input, async () => { throw new Error('restore stopped'); }), /restore stopped/);
+    const f = restoreCommandFixture();
+    await restoreBackupFile(restoreInput, f.run);
+    assert.ok(f.calls[2].args.includes('--single-transaction'));
+    assert.ok(f.calls[2].args.includes('--set=ON_ERROR_STOP=1'));
+    assert.ok(f.calls[1].args.includes('--clean'));
+    assert.equal(f.calls[1].args.at(-1), restoreInput.tempFile);
+    await assert.rejects(restoreBackupFile(restoreInput, async () => { throw new Error('restore stopped'); }), /restore stopped/);
 });

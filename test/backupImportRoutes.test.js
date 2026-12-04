@@ -39,7 +39,8 @@ test('Restore HTTP returns the exact pre-import archive after failure and retain
                 callback(null, '', '');
             } else {
                 assert.equal(executable, process.execPath);
-                assert.deepEqual(args.slice(0, 8), ['-h', 'fixture.invalid', '-p', '1', '-U', process.env.DB_USER, '-d', 'fixture_only']);
+                assert.equal(args[0], '--list');
+                assert.equal(args.length, 2, 'Invalid archives fail during inspection before any target connection');
                 restores++; upload = args.at(-1);
                 callback(Object.assign(Error('Synthetic pg_restore failure'), { stderr: 'Synthetic pg_restore failure' }), '', 'Synthetic pg_restore failure');
             }

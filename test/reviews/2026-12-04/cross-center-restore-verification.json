@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-04",
+  "baseCommit": "7159daadc9d560aa8329e82706e4403697d4e553",
+  "request": "Repair Restore when an incoming center backup and the destination have different role-table constraint names.",
+  "productionDataOrSchemaWrites": false,
+  "productionRestoreOrRestart": false,
+  "before": {
+    "reproduced": true,
+    "error": "Cannot drop role_master_pkey because role_permission_role_code_fkey still depends on it.",
+    "originalDataPreservedByFailedTransaction": true
+  },
+  "behavior": [
+    "Retain the existing Admin gate, exact database-name confirmation and verified pre-import backup requirement.",
+    "Inspect the archive TOC and generate SQL locally before opening a target connection. Refuse ambiguous TABLE metadata or empty generated output.",
+    "Prepare current foreign keys only when both referenced and referencing tables are replaced by full TABLE definitions in the archive.",
+    "Run preparation and pg_restore-generated clean SQL in one psql single transaction with ON_ERROR_STOP; no separate committed cleanup, CASCADE, disabled triggers or automatic retry.",
+    "Keep external dependencies intact, allowing PostgreSQL to stop and roll back rather than silently removing objects outside the archive.",
+    "Recreate and validate the archive's constraints as part of the same transaction. Skip source SQL ownership/grants so destination credentials remain usable across centers; application role/user rows still come from the archive.",
+    "Use psql from the selected pg_restore installation, ignore psql startup files and refuse interactive password prompts.",
+    "Write generated SQL only inside a unique private temporary directory and remove it on completion or failure. Cleanup failure logs a warning without misreporting a committed transaction as failed."
+  ],
+  "after": {
+    "serviceHttpAndSafetyTestsPassed": 20,
+    "browserAndDesktopUiTestsPassed": 8,
+    "fullDisposableDatabaseRegressionPassed": 53,
+    "targetedDatabaseRepeatsPassed": 6
+  },
+  "evidence": [
+    "logs/round4-cross-center-restore-before.log",
+    "logs/round4-cross-center-restore-services.log",
+    "logs/round4-cross-center-restore-after.log",
+    "logs/round4-cross-center-restore-ui.log",
+    "logs/round4-cross-center-restore-database-regression.log"
+  ],
+  "limits": [
+    "Application archive identifiers must be unambiguous ordinary identifiers; unusual names are refused before target changes.",
+    "This repairs the reproduced dependency/name mismatch. An archive with invalid data or missing required application columns is not silently repaired by Restore.",
+    "The user's separate request to prepare a project-standard center archive is performed outside production and is documented with that private output, not with real data in this repository."
+  ]
+}

@@ -14,16 +14,12 @@ import path from "path";
 import { execFile } from "child_process";
 import { promisify } from "util";
 import { httpError } from "./httpError.js";
+import { restoreBackupFile } from './backupRestoreService.js';
+export { restoreBackupFile } from './backupRestoreService.js';
 
 const execFileAsync = promisify(execFile);
 const PROJECT_DIR = process.cwd();
 const BACKUP_SCRIPT = path.join(PROJECT_DIR, "scripts", "backup-database.ps1");
-
-export async function restoreBackupFile({ executable, host, port, user, dbName, tempFile, env }, run = execFileAsync) {
-    return run(executable, ['-h', host, '-p', String(port || 5432), '-U', user, '-d', dbName,
-        '--clean', '--if-exists', '--single-transaction', '--exit-on-error', tempFile],
-    { env, timeout: 10 * 60 * 1000, windowsHide: true });
-}
 
 function escapeRegExp(value) {
     return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -167,8 +163,8 @@ export async function runBackupNow() {
 }
 
 // Restores a `.backup` (pg_dump -Fc) buffer into the live database,
-// replacing its current contents. Deliberately destructive — --clean
-// --if-exists drops existing objects before recreating them from the
+// replacing its current contents. Dependency preparation and the --clean
+// --if-exists archive SQL replace objects in a single transaction from the
 // uploaded file — so this is gated hard:
 //   1. confirmDbName must match this machine's actual DB_NAME exactly
 //      (the route requires admin already; this is a second, harder-to-
