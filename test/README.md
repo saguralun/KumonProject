@@ -346,6 +346,17 @@ restart-helper test, not necessary for this suite's application regression check
   still needs a restart to load the repaired transport. Evidence:
   `reviews/2026-11-30/printer-lan-verification.json`.
 
+- `studentResumeAbsent.ui.test.js` covers returning R to A through the existing
+  Absent confirmation, cancellation and Payment deep-link focus in browser and
+  desktop fixtures. Existing C/OT/Resume behavior remains covered. The status
+  service and disposable PostgreSQL checks verify preserved start date/special
+  status, unchanged unrelated enrollment columns, retained existing history and
+  rejection of a stale confirmation. No new rollback metadata or schema is used.
+  `initialInputFocus.ui.test.js` reproduces late initial window focus loss for
+  WS search/Login, checks keyboard typing without first clicking the input, and
+  protects later menu/Guest focus. Evidence:
+  `reviews/2026-12-04/resume-absent-focus-verification.json`.
+
 Passing these checks does not prove an untested live KSIS change, printer,
 network outage or production deployment works. Never run live save/restore/
 restart actions without separate authorization.

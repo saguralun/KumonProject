@@ -9,7 +9,7 @@ import studentRoutes from '../routes/studentRoutes.js';
 pool.query = () => assert.fail('Production DB forbidden');
 pool.connect = () => assert.fail('Production DB forbidden');
 
-function fixture(t, { billing = { month: 7, year: 2026 }, other = false, level = 'O', passed = true } = {}) {
+function fixture(t, { billing = { month: 7, year: 2026 }, other = false, level = 'O', passed = true, currentStatus = 2 } = {}) {
   const calls = [], writes = [];
   const config = { billing, other };
   let released = 0;
@@ -17,7 +17,7 @@ function fixture(t, { billing = { month: 7, year: 2026 }, other = false, level =
     const compact = sql.replace(/\s+/g, ' ').trim(); calls.push({ sql: compact, params });
     if (/^(BEGIN|COMMIT|ROLLBACK)/.test(compact)) return { rows: [] };
     if (compact.includes('AND e.enrollment_id = $2')) return { rows: [{ enrollment_id: 10, student_id: 1, subject_code: 'ME', current_level_code: level,
-      has_passed_current_level_at: passed, en_start_date: '2026-01-01', current_status_group1_id: 2, current_status_group2_id: 7 }] };
+      has_passed_current_level_at: passed, en_start_date: '2026-01-01', current_status_group1_id: currentStatus, current_status_group2_id: 7 }] };
     if (compact.includes('FROM kumon.billing_detail')) return { rows: config.billing ? [{ billing_month: config.billing.month, billing_year: config.billing.year }] : [] };
     if (compact.includes('e.enrollment_id <>')) return { rows: config.other ? [{ value: 1 }] : [] };
     if (compact.includes('FROM kumon.status_master')) return { rows: [{ status_id: { A: 2, R: 3, N: 4, EO: 5, CP: 6, H: 7, OT: 8 }[params[0]] }] };
@@ -81,6 +81,23 @@ test('An unchanged Preview and legacy clients both retain the original write con
   await applyEnrollmentStatusAction(1, 10, { action: 'absent' });
   assert.deepEqual(f.writes[1].params, [2, 10, 1]);
   assert.deepEqual(f.writes[2].params, [10, 2, 8, 2026]); assert.equal(f.released(), 3);
+});
+
+test('Returning R to A changes only attendance status, preserves start date and special status, and uses the existing absent period', async t => {
+  const f = fixture(t, {currentStatus: 3});
+  const {preview} = await previewEnrollmentStatusAction(1, 10, {action: 'absent'});
+  assert.equal(preview.currentStatusId, 3);
+  assert.equal(preview.currentSpecialStatusId, 7);
+  assert.equal(preview.startDate, '2026-01-01');
+  assert.equal(preview.changesStartDate, false);
+  assert.deepEqual(preview.period, {month: 8, year: 2026});
+  assert.equal(f.writes.length, 0);
+  await applyEnrollmentStatusAction(1, 10, {action: 'absent', expectedPlan: preview.fingerprint});
+  assert.equal(f.writes.length, 2);
+  assert.deepEqual(f.writes[0].params, [2, 10, 1]);
+  assert.doesNotMatch(f.writes[0].sql, /SET[^;]*(en_start_date|current_status_group2_id)/);
+  assert.deepEqual(f.writes[1].params, [10, 2, 8, 2026]);
+  assert.ok(f.writes.every(write => !/billing|worksheet_used|cd_used|at_used/.test(write.sql)));
 });
 
 test('Status Preview HTTP is no-store, allows Admin/Instructor and refuses Guest or signed-out access without querying', async t => {

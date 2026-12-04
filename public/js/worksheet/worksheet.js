@@ -851,7 +851,7 @@ function init() {
     renderWorksheetProgress();
     bindEvents();
     state.suppressInitialSearch = true;
-    els.studentSearch.focus();
+    window.kumonInitialInputFocus(els.studentSearch);
 }
 
 init();

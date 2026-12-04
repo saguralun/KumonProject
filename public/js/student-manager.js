@@ -198,6 +198,10 @@ window.kumonLeaveGuard?.register('นักเรียน/วิชา', () => 
     busy: studentMutationBusy || resumeBusy || pendingCdReturns.size > 0
 }));
 
+function canMarkEnrollmentAbsent(enrollment) {
+    return ['C', 'R'].includes(enrollment?.statusGroup1Code);
+}
+
 function syncStudentControls() {
     const blocked = studentMutationBusy || profileLoading || profileLoadFailed;
     const enrollment = selectedEnrollment();
@@ -207,7 +211,8 @@ function syncStudentControls() {
     els.newStudentButton.disabled = els.saveStudentButton.disabled = blocked;
     els.saveEnrollmentButton.disabled = blocked || !enrollment;
     els.deleteEnrollmentButton.disabled = blocked || !enrollment?.canDeleteEnrollment;
-    els.enrollmentAbsentButton.disabled = els.enrollmentOtButton.disabled = blocked || enrollment?.statusGroup1Code !== 'C';
+    els.enrollmentAbsentButton.disabled = blocked || !canMarkEnrollmentAbsent(enrollment);
+    els.enrollmentOtButton.disabled = blocked || enrollment?.statusGroup1Code !== 'C';
     els.enrollmentResumeButton.disabled = blocked || !['A', 'OT'].includes(enrollment?.statusGroup1Code);
     els.enrollmentCompleterButton.disabled = blocked || !enrollment?.canComplete || enrollment?.statusGroup1Code === 'CP';
     for (const button of [els.addStudentSave, els.addStudentCancel, els.addStudentClose,
@@ -436,16 +441,17 @@ function renderEnrollmentTabs() {
     state.selectedEnrollmentId = active.enrollmentId;
     els.enrollmentTabs.closest(".enrollment-panel").dataset.subject = active.subjectCode;
     const canLeave = active.statusGroup1Code === "C";
+    const canAbsent = canMarkEnrollmentAbsent(active);
     const canResume = ["A", "OT"].includes(active.statusGroup1Code);
     const canComplete = Boolean(active.canComplete) && active.statusGroup1Code !== "CP";
     const canDeleteEnrollment = Boolean(active.canDeleteEnrollment);
 
-    els.enrollmentAbsentButton.classList.toggle("hidden", !canLeave);
+    els.enrollmentAbsentButton.classList.toggle("hidden", !canAbsent);
     els.enrollmentOtButton.classList.toggle("hidden", !canLeave);
     els.enrollmentResumeButton.classList.toggle("hidden", !canResume);
     els.enrollmentCompleterButton.classList.toggle("hidden", !canComplete);
     els.deleteEnrollmentButton.classList.toggle("hidden", !canDeleteEnrollment);
-    els.enrollmentActionBar.classList.toggle("hidden", !(canLeave || canResume || canComplete || canDeleteEnrollment));
+    els.enrollmentActionBar.classList.toggle("hidden", !(canAbsent || canLeave || canResume || canComplete || canDeleteEnrollment));
     els.enrollmentSubtitle.textContent = `${active.subjectCode} • ${active.currentLevelCode}${active.currentZunLevelCode ? ` • Zun ${active.currentZunLevelCode}` : ""}${active.isKumonConnect ? " • KC" : ""} • ${active.statusGroup1Name}`;
     if (active.canDeleteEnrollment) els.enrollmentSubtitle.textContent += ' • แก้ข้อมูลเริ่มต้นได้';
     else if (canCorrectEnrollmentDateStatus(active.statusGroup1Code)) els.enrollmentSubtitle.textContent += ' • แก้ Start Date / Special Status ได้';
@@ -816,7 +822,8 @@ async function refreshEnrollmentStatusPreview() {
         const reason = p.periodSource === 'next_billing' ? `อิงงวดบิลล่าสุด ${p.latestPeriod.month}/${p.latestPeriod.year} แล้วนับงวดถัดไป`
             : p.periodSource === 'resume_date' ? 'อิงวันที่กลับมาเรียน • วันที่ 21 เป็นต้นไปเป็นงวดเดือนถัดไป'
                 : target.action === 'completer' ? 'ใช้งวดปัจจุบันตามกติกาเดิม' : 'ยังไม่มีบิล ใช้งวดปัจจุบันตามกติกาเดิม';
-        const special = target.action === 'resume' ? p.halfMonth ? 'H — ครึ่งเดือน' : 'ไม่มีสถานะพิเศษ' : 'คงเดิม';
+        const special = target.action === 'resume' ? p.halfMonth ? 'H — ครึ่งเดือน' : 'ไม่มีสถานะพิเศษ'
+            : `${enrollment?.statusGroup2Name || enrollment?.statusGroup2Code || 'ไม่มีสถานะพิเศษ'} • คงเดิม`;
         els.enrollmentStatusPreview.innerHTML = `<dl><dt>สถานะ</dt><dd>${escapeHtml(enrollment?.statusGroup1Code || '—')} → <strong>${escapeHtml(p.statusCode)}</strong></dd>
           <dt>งวดที่จะใช้</dt><dd><strong>${p.period.month}/${p.period.year}</strong></dd>
           <dt>วันเริ่มเรียน</dt><dd>${escapeHtml(formatDate(p.startDate) || '—')} • ${p.changesStartDate ? 'เปลี่ยนตามวันที่กลับมาเรียน' : 'คงเดิม'}</dd>
@@ -1498,7 +1505,7 @@ async function init() {
 
 function focusPaymentAbsentAction() {
     const enrollment = selectedEnrollment();
-    if (!enrollment || enrollment.statusGroup1Code !== "C") {
+    if (!canMarkEnrollmentAbsent(enrollment)) {
         setStatus(`รายวิชานี้${enrollment ? `เป็นสถานะ ${enrollment.statusGroup1Code}` : "ไม่มีข้อมูล"} จึงไม่มีปุ่ม Absent`, "error");
         return;
     }

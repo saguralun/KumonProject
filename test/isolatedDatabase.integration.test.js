@@ -750,6 +750,19 @@ test('Transactions, migrations, concurrent payments/stock/WS and failed restore 
             const result = await applyEnrollmentStatusAction(before.student_id, id, { action: 'resume', resumeDate: '2027-03-15', expectedPlan: resumed.preview.fingerprint });
             assert.equal(result.profile.enrollments[0].statusGroup1Code, 'R');
             assert.deepEqual((await database.query('SELECT en_start_date FROM kumon.enrollment WHERE enrollment_id=$1', [id])).rows[0].en_start_date, before.en_start_date);
+            const beforeAbsent = (await database.query('SELECT * FROM kumon.enrollment WHERE enrollment_id=$1', [id])).rows[0];
+            const historyBefore = (await database.query('SELECT * FROM kumon.enrollment_status WHERE enrollment_id=$1 ORDER BY enrollment_status_id', [id])).rows;
+            const absent = await previewEnrollmentStatusAction(before.student_id, id, {action: 'absent'});
+            assert.equal(absent.preview.startDate, result.profile.enrollments[0].enStartDate);
+            const reverted = await applyEnrollmentStatusAction(before.student_id, id, {action: 'absent', expectedPlan: absent.preview.fingerprint});
+            assert.equal(reverted.profile.enrollments[0].statusGroup1Code, 'A');
+            const afterAbsent = (await database.query('SELECT * FROM kumon.enrollment WHERE enrollment_id=$1', [id])).rows[0];
+            const {current_status_group1_id: oldStatus, updated_at: oldUpdated, ...preservedBefore} = beforeAbsent;
+            const {current_status_group1_id: newStatus, updated_at: newUpdated, ...preservedAfter} = afterAbsent;
+            assert.deepEqual(preservedAfter, preservedBefore, 'Returning to A must preserve every other enrollment column, including H and start date');
+            assert.deepEqual((await database.query('SELECT * FROM kumon.enrollment_status WHERE enrollment_id=$1 ORDER BY enrollment_status_id', [id])).rows, historyBefore,
+                'An existing Absent entry for this period is retained rather than duplicated');
+            await assert.rejects(applyEnrollmentStatusAction(before.student_id, id, {action: 'absent', expectedPlan: absent.preview.fingerprint}), {statusCode: 409});
         });
         await t.test('Concurrent student status actions return profiles without holding connections while requesting more', async () => {
             const ids = await Promise.all(Array.from({ length: 10 }, (_, index) => student(`Status${index}`)));

@@ -11,6 +11,7 @@ const els = {
   updateButton: document.getElementById('loginUpdateButton')
 };
 let updating = false;
+window.kumonInitialInputFocus(els.adminForm.elements.username);
 const localUpdate = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
 els.updateButton.disabled = !localUpdate;
 if (!localUpdate) els.updateButton.title = 'กรุณาอัปเดตจากเครื่องที่เปิดโปรแกรม KumonDB';

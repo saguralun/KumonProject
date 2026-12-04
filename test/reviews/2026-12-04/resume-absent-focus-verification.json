@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-04",
+  "baseCommit": "6df9ef5f348834db461a68855d5d472ad6ad3640",
+  "request": "Allow a mistakenly Resumed child to return to Absent and focus the ID field when opening the program.",
+  "clarifiedScope": "Change only R to A, retaining the current Start Date and Special Status; the old Resume action never recorded their before-values.",
+  "productionDataWrites": false,
+  "productionSchemaChanges": false,
+  "realPaymentPrintStockBackupRestoreOrKsisSave": false,
+  "commitPushOrProductionRestart": false,
+  "before": {
+    "resumeAbsentUiFailures": 2,
+    "initialFocusUiFailures": 3,
+    "statusReason": "The Absent button's visibility, enabled state and Payment deep-link guard accepted only C, hiding it for R.",
+    "focusReproduction": "After the initial input focus, blur it and deliver a late window-focus event. Neither the WS initialization focus nor the Login autofocus recovered it."
+  },
+  "behavior": [
+    "Allow C and R to use Absent; preserve the original C-only OT control and A/OT Resume controls.",
+    "Use the existing read-only preview, explicit confirmation, period calculation and stale-plan guard; navigation never changes status automatically.",
+    "Preserve Start Date, Special Status, receipts and other enrollment data. Existing Absent history for the same period is retained without duplication.",
+    "Display the retained Special Status in the confirmation rather than an unexplained retained label.",
+    "Share initial input focus handling between Login's account field and WS's unified ID/name search.",
+    "Recover initial focus on page/window activation and visibility, without scrolling; retire the handler after keyboard/pointer work or another field receives focus, and do not focus over a dialog.",
+    "Do not introduce database migrations, automatic field restoration, billing cancellation or automatic saves."
+  ],
+  "after": {
+    "statusDateAndPermissionTestsPassed": 19,
+    "browserAndDesktopUiTestsPassed": 17,
+    "relatedSearchNavigationAndDraftUiTestsPassed": 10,
+    "disposablePostgreSqlTestsPassed": 48,
+    "finalFocusAndResumedNavigationUiRepeatsPassed": 5
+  },
+  "evidence": [
+    "logs/round4-initial-input-focus-before.log",
+    "logs/round4-resumed-absent-before.log",
+    "logs/round4-resumed-status-unit.log",
+    "logs/round4-resumed-absent-focus-ui.log",
+    "logs/round4-resumed-focus-related-ui.log",
+    "logs/round4-resumed-absent-database.log",
+    "logs/round4-resumed-focus-final-ui.log"
+  ],
+  "notes": [
+    "UI routes and profiles are synthetic. The initial-focus reproduction models late activation; it does not claim a live Windows launch was observed after this change.",
+    "Database checks poison the production pool until a private disposable cluster's owner, port and directory are verified.",
+    "A round trip A to R to A preserves every enrollment column except current attendance status and updated_at, preserves the existing absence-history rows, and rejects a replayed stale confirmation.",
+    "The current live app was not restarted. This change does not retroactively reconstruct pre-Resume dates or Special Status values."
+  ]
+}
