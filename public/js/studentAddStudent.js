@@ -1,5 +1,5 @@
-// "Add Student" modal: field validation, name-duplicate checking, address
-// hint dropdowns (province/district/subdistrict cascades), and the
+// "Add Student" modal: field validation, name-duplicate checking, editable
+// address suggestions (province/district/subdistrict), and the
 // "copy address from an existing student" tool. Self-contained — unlike
 // studentAddEnrollment.js, nothing here needs to call back into
 // student-manager.js, so no circular import is needed in this direction.
@@ -244,36 +244,6 @@ function renderHintList(list, values) {
         .join("");
 }
 
-function renderSelectOptions(field, values, { blankLabel = "-" } = {}) {
-    const currentValue = field.value;
-    const options = sortedUnique(values);
-
-    field.innerHTML = `
-        <option value="">${escapeHtml(blankLabel)}</option>
-        ${options.map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join("")}
-    `;
-
-    if (currentValue && options.includes(currentValue)) {
-        field.value = currentValue;
-    }
-}
-
-function setSelectValueWithOption(form, name, value) {
-    const field = form.elements[name];
-    const text = String(value || "").trim();
-
-    if (!field || !text) {
-        setFormValue(form, name, "");
-        return;
-    }
-
-    if (![...field.options].some((option) => option.value === text)) {
-        field.insertAdjacentHTML("beforeend", `<option value="${escapeHtml(text)}">${escapeHtml(text)}</option>`);
-    }
-
-    setFormValue(form, name, text);
-}
-
 function addStudentAddressRows(filters = {}) {
     return (state.masters?.studentHints?.addresses || []).filter((item) => {
         if (filters.zipcode && String(item.zipcode || "").trim() !== filters.zipcode) {
@@ -289,55 +259,32 @@ function addStudentAddressRows(filters = {}) {
     });
 }
 
-function ensureValueInOptions(form, fieldName, values) {
-    const field = form.elements[fieldName];
-    const allowed = new Set(sortedUnique(values));
-
-    if (field.value && !allowed.has(field.value)) {
-        field.value = "";
-        setAutoFilled(form, fieldName, false);
-    }
-}
-
 export function updateAddStudentAddressHints(changedField = null) {
     const form = els.addStudentForm;
     const zipcode = String(form.elements.addressZipcode.value || "").trim();
-    let province = String(form.elements.addressProvince.value || "").trim();
-    let district = String(form.elements.addressDistrict.value || "").trim();
-    let autoProvince = null;
+    const provinceField = form.elements.addressProvince;
+    const zipRows = zipcode ? addStudentAddressRows({ zipcode }) : [];
+    const zipProvinces = sortedUnique(zipRows.map((item) => item.province));
 
-    if (changedField === "addressZipcode") {
-        const zipRows = zipcode ? addStudentAddressRows({ zipcode }) : [];
-        const provinces = sortedUnique(zipRows.map((item) => item.province));
-
-        if (zipcode && provinces.length === 1) {
-            autoProvince = provinces[0];
-            province = autoProvince;
-        }
-
-        form.elements.addressDistrict.value = "";
-        form.elements.addressSubdistrict.value = "";
-        setAutoFilled(form, "addressDistrict", false);
-        setAutoFilled(form, "addressSubdistrict", false);
-        district = "";
-    } else if (changedField === "addressProvince") {
-        form.elements.addressDistrict.value = "";
-        form.elements.addressSubdistrict.value = "";
-        setAutoFilled(form, "addressProvince", false);
-        setAutoFilled(form, "addressDistrict", false);
-        setAutoFilled(form, "addressSubdistrict", false);
-        district = "";
-    } else if (changedField === "addressDistrict") {
-        form.elements.addressSubdistrict.value = "";
-        setAutoFilled(form, "addressDistrict", false);
-        setAutoFilled(form, "addressSubdistrict", false);
-    } else if (changedField === "addressSubdistrict") {
-        setAutoFilled(form, "addressSubdistrict", false);
+    // Remember only a province inferred from a postcode. Typed, copied and
+    // reviewed KSIS values are explicit choices, even when styled auto-filled.
+    if (!changedField || changedField === 'addressProvince'
+        || provinceField.dataset.zipcodeHint !== provinceField.value
+        || !provinceField.classList.contains('auto-filled')) {
+        delete provinceField.dataset.zipcodeHint;
     }
-
-    province = String(form.elements.addressProvince.value || "").trim();
-    district = String(form.elements.addressDistrict.value || "").trim();
-
+    if (['addressProvince', 'addressDistrict', 'addressSubdistrict'].includes(changedField)) setAutoFilled(form, changedField, false);
+    if (changedField === 'addressZipcode' && (!provinceField.value || provinceField.dataset.zipcodeHint)) {
+        const inferred = zipProvinces.length === 1 ? zipProvinces[0] : '';
+        setFormValue(form, 'addressProvince', inferred);
+        setAutoFilled(form, 'addressProvince', Boolean(inferred));
+        if (inferred) {
+            provinceField.dataset.zipcodeHint = inferred;
+            clearFieldError(provinceField);
+        } else delete provinceField.dataset.zipcodeHint;
+    }
+    const province = String(provinceField.value || '').trim();
+    const district = String(form.elements.addressDistrict.value || '').trim();
     const provinceRows = province ? addStudentAddressRows({ province }) : addStudentAddressRows();
     const districtRows = addStudentAddressRows({
         ...(zipcode ? { zipcode } : {}),
@@ -350,23 +297,10 @@ export function updateAddStudentAddressHints(changedField = null) {
     });
 
     renderHintList(els.hintLists.zipcodes, provinceRows.map((item) => item.zipcode));
-    renderSelectOptions(form.elements.addressProvince, zipcode
-        ? addStudentAddressRows({ zipcode }).map((item) => item.province)
-        : addStudentAddressRows().map((item) => item.province));
-    renderSelectOptions(form.elements.addressDistrict, districtRows.map((item) => item.district));
-    renderSelectOptions(form.elements.addressSubdistrict, subdistrictRows.map((item) => item.subdistrict));
-
-    ensureValueInOptions(form, "addressProvince", zipcode
-        ? addStudentAddressRows({ zipcode }).map((item) => item.province)
-        : addStudentAddressRows().map((item) => item.province));
-    ensureValueInOptions(form, "addressDistrict", districtRows.map((item) => item.district));
-    ensureValueInOptions(form, "addressSubdistrict", subdistrictRows.map((item) => item.subdistrict));
-
-    if (autoProvince) {
-        setFormValue(form, "addressProvince", autoProvince);
-        setAutoFilled(form, "addressProvince", true);
-        clearFieldError(form.elements.addressProvince);
-    }
+    renderHintList(els.hintLists.provinces, zipProvinces.length ? zipProvinces
+        : [...(state.masters?.studentHints?.provinces || []), ...addStudentAddressRows().map(item => item.province)]);
+    renderHintList(els.hintLists.districts, districtRows.map(item => item.district));
+    renderHintList(els.hintLists.subdistricts, subdistrictRows.map(item => item.subdistrict));
 }
 
 export function resetCopyAddressTool() {
@@ -449,19 +383,8 @@ function applyCopiedAddress(student) {
         "remark"
     ];
 
-    setFormValue(form, "addressZipcode", student.addressZipcode);
-    updateAddStudentAddressHints("addressZipcode");
-    setSelectValueWithOption(form, "addressProvince", student.addressProvince);
-    updateAddStudentAddressHints("addressProvince");
-    setSelectValueWithOption(form, "addressDistrict", student.addressDistrict);
-    updateAddStudentAddressHints("addressDistrict");
-    setSelectValueWithOption(form, "addressSubdistrict", student.addressSubdistrict);
-    updateAddStudentAddressHints("addressSubdistrict");
-    setFormValue(form, "addressNumber", student.addressNumber);
-    setFormValue(form, "addressVillage", student.addressVillage);
-    setFormValue(form, "addressAlley", student.addressAlley);
-    setFormValue(form, "addressRoad", student.addressRoad);
-    setFormValue(form, "remark", student.remark);
+    fields.forEach(fieldName => setFormValue(form, fieldName, student[fieldName]));
+    updateAddStudentAddressHints();
 
     fields.forEach((fieldName) => {
         setAutoFilled(form, fieldName, Boolean(form.elements[fieldName]?.value));

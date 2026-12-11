@@ -344,11 +344,12 @@
 
         <div class="add-section">
           <div class="section-label">ที่อยู่ / หมายเหตุ</div>
+          <div class="subtle" id="addStudentAddressHelp">พิมพ์ที่อยู่ใหม่ได้ หรือเลือกจากข้อมูลที่เคยบันทึกไว้</div>
             <div class="fields-grid add-student-address-grid">
             <label><span>รหัสไปรษณีย์</span><input name="addressZipcode" type="text" inputmode="numeric" maxlength="5" list="zipcodeHints"></label>
-            <label><span>จังหวัด</span><select name="addressProvince"></select></label>
-            <label><span>อำเภอ</span><select name="addressDistrict"></select></label>
-            <label><span>ตำบล</span><select name="addressSubdistrict"></select></label>
+            <label><span>จังหวัด</span><input name="addressProvince" type="text" list="provinceHints" autocomplete="off" placeholder="พิมพ์หรือเลือกจังหวัด" aria-describedby="addStudentAddressHelp"></label>
+            <label><span>อำเภอ</span><input name="addressDistrict" type="text" list="districtHints" autocomplete="off" placeholder="พิมพ์หรือเลือกอำเภอ / เขต" aria-describedby="addStudentAddressHelp"></label>
+            <label><span>ตำบล</span><input name="addressSubdistrict" type="text" list="subdistrictHints" autocomplete="off" placeholder="พิมพ์หรือเลือกตำบล / แขวง" aria-describedby="addStudentAddressHelp"></label>
             <label><span>เลขที่</span><input name="addressNumber" type="text"></label>
             <label><span>หมู่บ้าน</span><input name="addressVillage" type="text"></label>
             <label><span>ซอย</span><input name="addressAlley" type="text"></label>

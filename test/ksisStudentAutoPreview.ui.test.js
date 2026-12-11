@@ -110,6 +110,8 @@ test('One Preview opens KSIS beside the existing form, waits for manual fixture 
         assert.deepEqual(errors, []);
         assert.equal(productionPool.query.mock.callCount(), 0); assert.equal(productionPool.connect.mock.callCount(), 0);
     } finally {
+        // Discard only this fixture's synthetic edits before closing its window.
+        await desktop?.main.evaluate(() => window.kumonLeaveGuard?.allowNextUnload()).catch(() => {});
         await desktop?.application.close(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve));
         assert.ok(path.resolve(root).startsWith(`${path.resolve(os.tmpdir())}${path.sep}kumondb-student-auto-preview-`));
         await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });

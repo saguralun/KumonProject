@@ -1,0 +1,42 @@
+{
+  "date": "2026-12-11",
+  "baseCommit": "dba3b4ff1fab000d7f0ca0b7585f22e63bf50c45",
+  "request": "Allow Add Student registration for children with addresses from other provinces while retaining address suggestions, copying and reviewed KSIS import.",
+  "productionDataWrites": false,
+  "productionSchemaChanges": false,
+  "liveKsisWrites": false,
+  "commitPushOrProductionRestart": false,
+  "before": {
+    "reproductionFailures": 10,
+    "passingChecks": 2,
+    "reason": "Province, district and subdistrict were selects populated only from existing student addresses. Refreshes cleared unknown values, including copied addresses. The server already accepts text addresses."
+  },
+  "behavior": [
+    "Use editable text inputs with historical datalist suggestions for province, district and subdistrict.",
+    "Keep postcode, province and district filtering for suggestions without removing text absent from the historical suggestions.",
+    "A known postcode may fill an empty province or update a previously postcode-inferred province. Explicitly typed, copied or reviewed KSIS province values are preserved.",
+    "Copy all address fields before refreshing suggestions; preserve copied values and clear them when the Add Student form is reopened.",
+    "Apply selected KSIS fields before refreshing suggestions once, retaining all unchecked address values. Importing only a known postcode does not fill an unchecked province.",
+    "Retain the existing required-address, five-digit postcode and explicit-save checks, field names and API payload. No database migration or address catalog dependency is added."
+  ],
+  "after": {
+    "newAddressBrowserAndDesktopTestsPassed": 14,
+    "relatedPreviewDraftAndBirthDateTestsPassed": 8,
+    "totalPassed": 22,
+    "failed": 0,
+    "skipped": 0
+  },
+  "evidence": [
+    "logs/round4-student-new-address-before.log",
+    "logs/round4-student-address-verified.log"
+  ],
+  "testHarnessCorrections": [
+    "Wait for the missing-province validation response before entering the corrected value and submitting again.",
+    "Allow the embedded Preview fixture to discard only its synthetic edits before closing. Its former teardown was blocked by the existing unsaved-work guard; the application guard remains unchanged."
+  ],
+  "limits": [
+    "Suggestions come from this center's previously saved student addresses rather than a national address directory.",
+    "All registration and import writes in UI checks are captured by isolated mock APIs. These results do not claim a real student was registered or a live KSIS session was changed.",
+    "The working application was not restarted for this change."
+  ]
+}

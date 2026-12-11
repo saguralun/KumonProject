@@ -110,17 +110,11 @@ async function applyKsis() {
         const field = form.elements[row.field];
         if (field.tagName === "SELECT" && ![...field.options].some((option) => option.value === String(row.value))) field.add(new Option(row.value, row.value));
         field.value = String(row.value);
-        if (row.field === "addressZipcode" || row.field === "addressProvince" || row.field === "addressDistrict") updateAddStudentAddressHints(row.field);
         setAutoFilled(form, row.field, true);
         clearFieldError(field);
     }
-    // Cascading address hints can replace earlier select options; keep the reviewed KSIS values.
-    for (const row of selected.filter((row) => ["addressProvince", "addressDistrict", "addressSubdistrict"].includes(row.field))) {
-        const field = form.elements[row.field];
-        if (![...field.options].some((option) => option.value === String(row.value))) field.add(new Option(row.value, row.value));
-        field.value = String(row.value);
-        setAutoFilled(form, row.field, true);
-    }
+    // Suggestions never replace reviewed text or fields the user left unchecked.
+    updateAddStudentAddressHints();
     if (!applied && selected.some((row) => row.field === "firstName" || row.field === "lastName")
         && !selected.some((row) => row.field === "prefixId")) form.elements.prefixId.value = "";
     applied = true;

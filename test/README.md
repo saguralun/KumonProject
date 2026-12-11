@@ -370,6 +370,16 @@ restart-helper test, not necessary for this suite's application regression check
   selects just these checks. No production backup is imported by the tests.
   Evidence: `reviews/2026-12-04/cross-center-restore-verification.json`.
 
+- `studentNewAddress.ui.test.js` verifies free-text province, district and
+  subdistrict entry in browser and desktop fixtures, including centers with
+  no address history. Historical postcode hints remain available; typed,
+  copied and reviewed KSIS addresses survive suggestion refreshes. Full and
+  partial KSIS imports retain unchecked address fields. Required fields and
+  five-digit postcode validation still prevent invalid submissions; valid
+  submissions use the existing API payload only after an explicit save.
+  Related Preview, birth-date and unsaved-form checks use synthetic data.
+  Evidence: `reviews/2026-12-11/student-address-verification.json`.
+
 Passing these checks does not prove an untested live KSIS change, printer,
 network outage or production deployment works. Never run live save/restore/
 restart actions without separate authorization.
