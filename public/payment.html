@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/payment.css?v=20261023-schema-prepare">
+  <link rel="stylesheet" href="/css/payment.css?v=20261214-receipt-scroll">
   <link rel="stylesheet" href="/css/app-scale.css?v=20261030-project-audit">
   <link rel="stylesheet" href="/css/app-menu.css?v=20261023-update-anytime">
   <link rel="stylesheet" href="/css/workspace-controls.css?v=20261023-page-tools">
@@ -160,7 +160,7 @@
     <div class="receipt-dialog">
       <div class="receipt-dialog-header">
         <div>
-          <div class="panel-title" id="receiptModalTitle">Receipt Preview</div>
+          <div class="panel-title" id="receiptModalTitle">ตรวจสอบใบเสร็จ</div>
           <div class="subtle" id="receiptModalSubtitle">80mm thermal receipt</div>
         </div>
         <button type="button" class="icon-button" id="receiptClose" aria-label="Close">✕</button>
@@ -168,21 +168,27 @@
 
       <div class="receipt-message hidden" id="receiptMessage" role="alert"></div>
       <div class="receipt-modal-body">
-        <div class="receipt-control-panel">
-          <div class="receipt-period-controls" id="receiptPaymentControls">
-            <label>
-              <span>Payment</span>
-              <select id="receiptPaymentMethod"></select>
-            </label>
+        <section class="receipt-pane receipt-control-pane" aria-label="รายการรับเงิน">
+          <div class="receipt-panel-heading">รายการรับเงิน</div>
+          <div class="receipt-control-panel">
+            <div class="receipt-period-controls" id="receiptPaymentControls">
+              <label>
+                <span>Payment</span>
+                <select id="receiptPaymentMethod"></select>
+              </label>
+            </div>
+            <div class="receipt-subject-picker" id="receiptSubjectPicker"></div>
           </div>
-          <div class="receipt-subject-picker" id="receiptSubjectPicker"></div>
-        </div>
+        </section>
 
-        <div class="receipt-paper-panel">
-          <div class="receipt-paper" id="receiptPaper">
-            <div class="empty-state">ยังไม่มีใบเสร็จ</div>
+        <section class="receipt-pane receipt-preview-pane" aria-label="ตัวอย่างใบเสร็จ">
+          <div class="receipt-panel-heading">ตัวอย่างใบเสร็จ <span>เลื่อนเพื่อดูทั้งหมด ↓</span></div>
+          <div class="receipt-paper-panel" tabindex="0" role="region" aria-label="ใบเสร็จ เลื่อนดูรายละเอียดได้">
+            <div class="receipt-paper" id="receiptPaper">
+              <div class="empty-state">ยังไม่มีใบเสร็จ</div>
+            </div>
           </div>
-        </div>
+        </section>
       </div>
 
       <div class="receipt-actions">

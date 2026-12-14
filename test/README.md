@@ -416,6 +416,16 @@ restart-helper test, not necessary for this suite's application regression check
   retain their behavior. Evidence:
   `reviews/2026-12-14/partial-payment-absent-verification.json`.
 
+- `paymentReceiptLayout.ui.test.js` reproduces long receipts pushing the
+  dialog header/actions outside its clipped grid. The revised bounded modal
+  keeps header, bounded error banner and action bar outside independently
+  scrolling subject/receipt panels. Browser and desktop checks cover six
+  PC/tablet workspaces, including the effective space of 125% scaling,
+  mouse-wheel/keyboard scrolling to the complete QR footer, a long print
+  error and unclipped print media. Existing partial-payment, reprint,
+  confirmation and background-print fixtures retain their behavior.
+  Evidence: `reviews/2026-12-14/receipt-layout-verification.json`.
+
 Passing these checks does not prove an untested live KSIS change, printer,
 network outage or production deployment works. Never run live save/restore/
 restart actions without separate authorization.

@@ -1,0 +1,43 @@
+{
+  "date": "2026-12-14",
+  "baseCommit": "de1649c",
+  "request": "Redesign the overflowing receipt modal so a long receipt can be scrolled and its controls remain accessible.",
+  "before": {
+    "browserAndDesktopFailures": 2,
+    "reason": "Implicit grid rows allowed long receipt content to extend beyond the height-limited, overflow-hidden dialog, placing header/footer content outside the modal."
+  },
+  "behavior": [
+    "Use a bounded flex-column dialog, up to 980px wide and 820px tall, within the current viewport.",
+    "Keep the title/Close header, bounded scrolling error banner and Print/Receive/other existing actions outside the scrolling body.",
+    "Group payment/subject controls and receipt preview into labeled panes. Their contents scroll independently with constrained width/height.",
+    "Give the receipt preview a focusable scrolling region and a visible instruction; retain mouse-wheel and keyboard scrolling to the QR footer.",
+    "Use a compact stacked layout when the available workspace is narrow, keeping both panes scrollable and actions outside them.",
+    "Remove pane height and overflow constraints in print media, retaining the full 80mm receipt and QR without UI headings or controls.",
+    "Retain all control IDs and the existing payment/receipt JavaScript. No calculation, payment, cancellation, queue, snapshot or raw thermal formatter is changed."
+  ],
+  "verification": {
+    "layoutBrowserAndDesktopTestsPassed": 2,
+    "relatedPaymentPrintAndQrUiTestsPassed": 34,
+    "totalDistinctTestsPassed": 36,
+    "failedOrSkipped": 0,
+    "finalLayoutRepeatsPassed": 2,
+    "workspacesPerPlatform": ["1366x768", "1024x768", "1092x614", "900x600", "768x1024", "640x800"],
+    "scalingNote": "1092x614 models the effective CSS workspace of a 1366x768 display at 125%; this is not a claim of changing the user's Windows display settings.",
+    "visuallyInspectedSyntheticPreview": true
+  },
+  "evidence": [
+    "logs/round4-receipt-layout-before.log",
+    "logs/round4-receipt-layout-verified.log",
+    "logs/round4-receipt-layout-final.log",
+    "logs/receipt-layout-browser-1092.png",
+    "logs/receipt-layout-desktop-1092.png"
+  ],
+  "productionDataWrites": false,
+  "productionSchemaChanges": false,
+  "physicalPrintOrRealPayment": false,
+  "commitPushOrProductionRestart": false,
+  "limits": [
+    "Preview and payment interactions use isolated mock APIs and synthetic student data.",
+    "Existing open application pages need a refresh after the current receipt work is finished to load the revised markup and stylesheet."
+  ]
+}
