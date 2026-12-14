@@ -1,5 +1,6 @@
 import { selectInputText, bindSelectAllInput } from "./inputSelection.js";
 import { receiptSnapshot } from "./receiptSnapshot.js";
+import { receiptPromotionMarkup } from './receiptPromotion.js';
 const els = {
     billingMonth: document.getElementById("billingMonth"),
     billingYear: document.getElementById("billingYear"),
@@ -289,16 +290,21 @@ function receiptButtonText(row) {
 }
 
 function renderPaymentStatus(row) {
-    const pill = `<span class="status-pill is-${escapeHtml(row.paymentState || (row.isPaid ? "paid" : "unpaid"))}">${paymentStateText(row)}</span>`;
+    const paymentState = row.paymentState || (row.isPaid ? 'paid' : row.isPartial ? 'partial' : 'unpaid');
+    const text = paymentStateText(row);
+    const pill = `<span class="status-pill is-${escapeHtml(paymentState)}">${text}</span>`;
     const studentId = Number(row.studentId);
-    if (row.isPaid || row.isPartial || (row.paymentState && row.paymentState !== "unpaid")
+    if (row.isPaid || !['unpaid', 'partial'].includes(paymentState)
         || !Number.isSafeInteger(studentId) || studentId <= 0) return pill;
+    // Receipt preparation retains sourceEnrollmentId. Only navigation uses
+    // the outstanding subject; a partial row's source may already be paid.
+    const enrollmentId = Number(paymentState === 'partial' ? row.unpaidEnrollmentId : row.sourceEnrollmentId);
+    if (paymentState === 'partial' && (!Number.isSafeInteger(enrollmentId) || enrollmentId <= 0)) return pill;
     const params = new URLSearchParams({ studentId: String(studentId), focus: "absent" });
-    const enrollmentId = Number(row.sourceEnrollmentId);
     if (Number.isSafeInteger(enrollmentId) && enrollmentId > 0) params.set("enrollmentId", String(enrollmentId));
-    return `<a class="status-pill is-unpaid payment-unpaid-shortcut" href="/student-manager.html?${escapeHtml(params.toString())}"
-        title="เปิด Student ของ ${escapeHtml(row.studentName)} เพื่อไปยังปุ่ม Absent โดยยังไม่เปลี่ยนสถานะ">ยังไม่จ่าย</a>
-        <span class="status-pill is-unpaid payment-unpaid-label">ยังไม่จ่าย</span>`;
+    return `<a class="status-pill is-${escapeHtml(paymentState)} payment-unpaid-shortcut" href="/student-manager.html?${escapeHtml(params.toString())}"
+        title="เปิด Student ของ ${escapeHtml(row.studentName)} เพื่อไปยังปุ่ม Absent โดยยังไม่เปลี่ยนสถานะ">${text}</a>
+        <span class="status-pill is-${escapeHtml(paymentState)} payment-unpaid-label">${text}</span>`;
 }
 
 function renderSubjectBadges(subjects) {
@@ -635,6 +641,7 @@ function renderReceipt(receipt) {
         ${paidText}
         <div class="receipt-line"></div>
         <div class="receipt-center">Thank you</div>
+        ${receiptPromotionMarkup}
     `;
     updateReceiptPrintButton();
     updatePrintedReceiptControls();

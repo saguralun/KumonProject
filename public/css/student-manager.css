@@ -1023,6 +1023,46 @@ html[data-role="instructor"] .hidden,
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+.postcode-suggestion-control {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.postcode-suggestion-control input {
+  flex: 1;
+  min-width: 0;
+}
+
+.postcode-suggestion-control input::placeholder {
+  color: #94a3b8;
+  opacity: 1;
+}
+
+.postcode-suggestion-accept {
+  flex: 0 0 30px;
+  padding: 4px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #f8fafc;
+  color: #475569;
+  cursor: pointer;
+}
+
+.postcode-suggestion-accept[hidden] {
+  display: none;
+}
+
+.postcode-suggestion-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .copy-address-tool {
   display: grid;
   grid-template-columns: minmax(190px, 1fr) auto minmax(240px, 1.2fr) auto;

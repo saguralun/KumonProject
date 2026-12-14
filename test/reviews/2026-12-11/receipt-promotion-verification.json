@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-11",
+  "baseCommit": "ef1dcaf",
+  "request": "Add a MathsSolve advertising QR link to receipts; defer redeem codes until a later request.",
+  "destination": "https://mathsolve-kids.mathssolve-kids.workers.dev/",
+  "behavior": [
+    "Append a separate MathsSolve footer below Thank you on draft and paid/reprinted receipts.",
+    "Display the Thai description and invitation with a black-on-white QR, approximately 32 mm wide.",
+    "Use one checked-in ECC M QR matrix, including a four-module quiet zone, for inline SVG and a six-dot-per-module thermal raster.",
+    "Use the existing GS v 0 bitmap print path without depending on native printer QR firmware or a remote image service.",
+    "Preserve receipt amounts, student data, print/payment payloads, snapshot locks, background queue and final cut.",
+    "Encode only the public destination, without student identifiers, receipt numbers or tracking parameters.",
+    "Do not add redeem-code storage, generation, redemption or database changes."
+  ],
+  "verification": {
+    "unitAndPrinterTestsPassed": 25,
+    "browserAndDesktopUiTestsPassed": 26,
+    "testsFailedOrSkipped": 0,
+    "independentlyDecodedImages": 4,
+    "decoder": "ZXing-C++ 2.3.0, isolated verification tool only",
+    "decodedImages": [
+      "QR-only thermal raster at 576x246 dots",
+      "Raster extracted from the actual synthetic ESC/POS receipt payload",
+      "Browser preview QR screenshot",
+      "Integrated desktop preview QR screenshot"
+    ],
+    "allDecodedUrlsMatchDestination": true,
+    "previewVisuallyInspected": true,
+    "destinationHttpStatus": 200
+  },
+  "evidence": [
+    "logs/round4-receipt-promotion-unit.log",
+    "logs/round4-receipt-promotion-ui.log",
+    "logs/receipt-promotion-decoded.json",
+    "logs/receipt-promotion-preview-browser.png",
+    "logs/receipt-promotion-preview-desktop.png"
+  ],
+  "productionDataWrites": false,
+  "productionSchemaChanges": false,
+  "physicalPrintOrRealPayment": false,
+  "commitPushOrProductionRestart": false,
+  "limitations": [
+    "Decoding the generated raster verifies its content, not paper quality or a particular physical printer. No physical test receipt was sent.",
+    "Generating and printing the QR is offline; opening the destination on a parent's device still needs internet.",
+    "The application needs a restart to load the updated server-side receipt formatter."
+  ]
+}

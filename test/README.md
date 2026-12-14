@@ -380,6 +380,42 @@ restart-helper test, not necessary for this suite's application regression check
   Related Preview, birth-date and unsaved-form checks use synthetic data.
   Evidence: `reviews/2026-12-11/student-address-verification.json`.
 
+- `receiptPromotion.test.js` checks the fixed public MathsSolve destination,
+  quiet zone, integer-scaled thermal raster, unchanged receipt input/amounts,
+  and promotion placement before the final cut. `receiptPromotion.ui.test.js`
+  covers draft and paid reprints in browser and desktop fixtures, including
+  print media, no outside requests and unchanged print/payment snapshots.
+  The checked-in QR matrix is shared by inline SVG and ESC/POS raster output;
+  the application needs no QR service or added dependency. To regenerate it,
+  install the developer-only Python tool `qrcode==8.2`, run
+  `python scripts/generateReceiptPromotionQr.py`, then use `--check` to verify.
+  Independently decode both preview and raster images after a destination
+  change. No redeem-code generation or redemption is implemented.
+  Evidence: `reviews/2026-12-11/receipt-promotion-verification.json`.
+
+- `studentPostcodeSuggestion.test.js` checks complete-address matching, repeated
+  history, ambiguity and invalid postcodes. `studentNewAddress.ui.test.js` also
+  checks that matched addresses and inferred provinces survive postcode edits.
+  A unique history-based postcode is a grey placeholder only: it is not a form
+  value until Right Arrow in the postcode field or the explicit arrow button
+  accepts it. Existing manual postcodes are never replaced. Partial/unknown
+  addresses and conflicting codes remain manual entry. Related KSIS, copy,
+  validation and draft fixtures retain their existing behavior; the UI fixture
+  waits for the modal's scheduled initial focus before typing synthetic data.
+  Evidence: `reviews/2026-12-14/postcode-suggestion-verification.json`.
+
+- `paymentPartialStudentLink.ui.test.js` verifies the partial-payment status
+  shortcut for Admin/Instructor, Guest visibility, exact outstanding-subject
+  targeting, normal Receive More behavior and safe fallback when the target
+  is absent. It runs in browser and desktop fixtures. Payment status exposes
+  read-only `unpaidEnrollmentId` metadata while retaining `sourceEnrollmentId`
+  for receipt preparation. The disposable PostgreSQL payment case verifies
+  that two paid subjects never become the partial row's Absent target, and
+  that fully paid receipt rows have no outstanding target. Existing unpaid
+  navigation, reprint, snapshot, background-print and resumed-status checks
+  retain their behavior. Evidence:
+  `reviews/2026-12-14/partial-payment-absent-verification.json`.
+
 Passing these checks does not prove an untested live KSIS change, printer,
 network outage or production deployment works. Never run live save/restore/
 restart actions without separate authorization.

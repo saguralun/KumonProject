@@ -20,6 +20,7 @@ import {
     setFormValue
 } from "./studentFormUtil.js";
 import { ageInYears, genderByName, prefixById } from "./studentMasters.js";
+import { suggestPostcode } from './studentPostcodeSuggestion.js';
 
 function getAddStudentChecks() {
     const form = els.addStudentForm;
@@ -259,6 +260,47 @@ function addStudentAddressRows(filters = {}) {
     });
 }
 
+function suggestedAddStudentPostcode() {
+    const form = els.addStudentForm;
+    return form.elements.addressZipcode.value ? '' : suggestPostcode(state.masters?.studentHints?.addresses, {
+        province: form.elements.addressProvince.value,
+        district: form.elements.addressDistrict.value,
+        subdistrict: form.elements.addressSubdistrict.value
+    });
+}
+
+function updatePostcodeSuggestion() {
+    const field = els.addStudentForm.elements.addressZipcode;
+    const suggestion = suggestedAddStudentPostcode();
+    const accept = document.getElementById('addStudentPostcodeAccept');
+    field.placeholder = suggestion;
+    accept.hidden = !suggestion;
+    accept.setAttribute('aria-label', `ใช้รหัสไปรษณีย์แนะนำ ${suggestion}`);
+    document.getElementById('addStudentPostcodeHint').textContent = suggestion
+        ? `รหัสแนะนำ ${suggestion} จากที่อยู่ที่เคยบันทึก กดลูกศรขวาหรือปุ่มลูกศรเพื่อใช้` : '';
+}
+
+function acceptPostcodeSuggestion() {
+    // Recompute at confirmation time so an outdated hint cannot overwrite input.
+    const suggestion = suggestedAddStudentPostcode();
+    if (!suggestion) return false;
+    const field = els.addStudentForm.elements.addressZipcode;
+    field.value = suggestion;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    setAutoFilled(els.addStudentForm, 'addressZipcode', true);
+    field.focus();
+    field.setSelectionRange(suggestion.length, suggestion.length);
+    return true;
+}
+
+export function bindAddStudentPostcodeSuggestion() {
+    els.addStudentForm.elements.addressZipcode.addEventListener('keydown', event => {
+        if (event.key !== 'ArrowRight' || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+        if (acceptPostcodeSuggestion()) event.preventDefault();
+    });
+    document.getElementById('addStudentPostcodeAccept').addEventListener('click', acceptPostcodeSuggestion);
+}
+
 export function updateAddStudentAddressHints(changedField = null) {
     const form = els.addStudentForm;
     const zipcode = String(form.elements.addressZipcode.value || "").trim();
@@ -274,14 +316,15 @@ export function updateAddStudentAddressHints(changedField = null) {
         delete provinceField.dataset.zipcodeHint;
     }
     if (['addressProvince', 'addressDistrict', 'addressSubdistrict'].includes(changedField)) setAutoFilled(form, changedField, false);
-    if (changedField === 'addressZipcode' && (!provinceField.value || provinceField.dataset.zipcodeHint)) {
-        const inferred = zipProvinces.length === 1 ? zipProvinces[0] : '';
+    if (changedField === 'addressZipcode' && /^\d{5}$/.test(zipcode) && zipProvinces.length === 1
+        && (!provinceField.value || provinceField.dataset.zipcodeHint)) {
+        // Partial typing and absent historical hints are not reasons to erase
+        // existing address text. Only a complete, known postcode can infer it.
+        const inferred = zipProvinces[0];
         setFormValue(form, 'addressProvince', inferred);
-        setAutoFilled(form, 'addressProvince', Boolean(inferred));
-        if (inferred) {
-            provinceField.dataset.zipcodeHint = inferred;
-            clearFieldError(provinceField);
-        } else delete provinceField.dataset.zipcodeHint;
+        setAutoFilled(form, 'addressProvince', true);
+        provinceField.dataset.zipcodeHint = inferred;
+        clearFieldError(provinceField);
     }
     const province = String(provinceField.value || '').trim();
     const district = String(form.elements.addressDistrict.value || '').trim();
@@ -301,6 +344,7 @@ export function updateAddStudentAddressHints(changedField = null) {
         : [...(state.masters?.studentHints?.provinces || []), ...addStudentAddressRows().map(item => item.province)]);
     renderHintList(els.hintLists.districts, districtRows.map(item => item.district));
     renderHintList(els.hintLists.subdistricts, subdistrictRows.map(item => item.subdistrict));
+    updatePostcodeSuggestion();
 }
 
 export function resetCopyAddressTool() {

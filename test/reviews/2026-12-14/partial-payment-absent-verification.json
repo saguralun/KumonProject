@@ -1,0 +1,38 @@
+{
+  "date": "2026-12-14",
+  "baseCommit": "ef1dcaf",
+  "request": "Allow clicking the partial-payment status to open Students and focus Absent, like the unpaid status shortcut.",
+  "before": {
+    "partialNavigationUiFailures": 6,
+    "safeFallbackUiChecksPassed": 2,
+    "reason": "Partial status was deliberately rendered as a non-clickable pill. The existing sourceEnrollmentId can already belong to a paid subject."
+  },
+  "behavior": [
+    "Make the partial-payment status pill use the same same-window Students shortcut as unpaid rows for Admin and Instructor; Guest retains a non-clickable label.",
+    "Add read-only unpaidEnrollmentId response metadata using the minimum eligible enrollment still absent from this billing period's paid details. Fully paid receipt rows return null.",
+    "Retain sourceEnrollmentId for receipt preparation, Receive More and printing. Do not change amount calculations, receipt snapshots, eligibility or payment/cancellation actions.",
+    "Partial navigation targets unpaidEnrollmentId rather than the possibly paid receipt source. If valid outstanding-subject metadata is missing, keep a plain status label.",
+    "Retain the existing Students permission, status and ownership checks. Opening the link never changes attendance, submits a payment or cancels a receipt.",
+    "No database schema changes or migrations are needed."
+  ],
+  "verification": {
+    "partialRoleBrowserAndDesktopTestsPassed": 8,
+    "relatedNavigationPaymentAndPrintUiTestsPassed": 30,
+    "disposablePostgreSqlTestsPassed": 53,
+    "distinctPassingTests": 91,
+    "reproductionLog": "logs/round4-partial-absent-before.log",
+    "relatedUiLog": "logs/round4-partial-absent-ui.log",
+    "roleUiFinalLog": "logs/round4-partial-absent-roles-verified.log",
+    "databaseLog": "logs/round4-partial-absent-database.log",
+    "fixtureCorrection": "The shared synthetic UI fixture now accepts an explicit role, retaining Admin as its default. Two initial Guest checks had been served an Admin fixture; the final eight-case role run verifies Admin, Instructor and Guest in browser and desktop."
+  },
+  "productionDataWrites": false,
+  "productionSchemaChanges": false,
+  "realPaymentPrintOrKsisSave": false,
+  "commitPushOrProductionRestart": false,
+  "limits": [
+    "When several subjects remain unpaid, navigation initially selects the first outstanding enrollment; other subjects remain available in Students.",
+    "The existing attendance-status rules still decide whether Absent is available.",
+    "The server needs to reload the updated status query before a partial row can supply the new navigation metadata."
+  ]
+}

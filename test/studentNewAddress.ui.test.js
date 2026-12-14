@@ -14,8 +14,8 @@ const ksisStudent = {firstName:'Synthetic',lastName:'Preview',birthDate:'2018-01
   schoolName:'Synthetic school',mobile:'0900000000',addressZipcode:'83000',addressProvince:'ภูเก็ต',
   addressDistrict:'เมืองภูเก็ต',addressSubdistrict:'ตลาดใหญ่',addressNumber:'20'};
 
-async function fixture(embedded,{emptyHints=false,ksisZipcode='83000'}={}) {
-  const addresses=emptyHints?[]:historicalAddresses,created=[];
+async function fixture(embedded,{emptyHints=false,ksisZipcode='83000',ksisFields={},extraAddresses=[]}={}) {
+  const addresses=emptyHints?[]:[...historicalAddresses,...extraAddresses],created=[];
   const masters={prefixes:[{id:1,name:'ด.ช.'}],genders:[{id:1,name:'ชาย'}],grades:[{id:1,label:'เตรียมอ. (PK3)'}],
     subjects:[],statuses:[],levels:[],worksheets:[],schedules:[],dtMasters:[],addressRows:[],
     studentHints:{addresses,provinces:addresses.map(row=>row.province)}};
@@ -24,7 +24,7 @@ async function fixture(embedded,{emptyHints=false,ksisZipcode='83000'}={}) {
     else if(req.path==='/students/search')res.json({rows:req.query.query==='copy-fixture'?[copied]:created});
     else if(req.path==='/students/duplicate')res.json({duplicate:null});
     else if(req.path==='/students/99')res.json({student:copied,enrollments:[]});
-    else if(req.path==='/students/ksis/preview')res.json({student:{...ksisStudent,addressZipcode:ksisZipcode}});
+    else if(req.path==='/students/ksis/preview')res.json({student:{...ksisStudent,...ksisFields,addressZipcode:ksisZipcode}});
     else if(req.path==='/students'&&req.method==='POST') {
       const student={studentId:900,...req.body,displayName:`${req.body.firstName} ${req.body.lastName}`};
       created.push(student);res.json({student,enrollments:[]});
@@ -32,6 +32,8 @@ async function fixture(embedded,{emptyHints=false,ksisZipcode='83000'}={}) {
     return true;
   },{embedded});
   await f.page.locator('#addStudentModal:not(.hidden)').waitFor();
+  // Wait for the modal's scheduled initial focus before simulated typing.
+  await f.page.waitForFunction(()=>document.activeElement===document.querySelector('#addStudentForm [name=firstName]'));
   return {...f,created,form:f.page.locator('#addStudentForm'),studentWrites:()=>f.writes().filter(row=>row.path==='/students')};
 }
 async function fillRequired(form) {
@@ -96,12 +98,105 @@ for(const embedded of [false,true]) {
       assert.equal(f.studentWrites().length,0);assert.deepEqual(f.errors,[]);
     } finally {await f.close();}
   });
+  test(`Entering a matching postcode keeps every existing address value, including imported styling (${platform})`,ui,async()=>{
+    const f=await fixture(embedded);
+    try {
+      const address={addressProvince:'อุตรดิตถ์',addressDistrict:'เมืองอุตรดิตถ์',addressSubdistrict:'ท่าอิฐ',
+        addressNumber:'12/3',addressVillage:'หมู่บ้านตัวอย่าง',addressAlley:'ซอยตัวอย่าง',addressRoad:'ถนนตัวอย่าง',remark:'Synthetic only'};
+      for(const [name,value] of Object.entries(address))await f.form.locator(`[name=${name}]`).fill(value);
+      await f.form.evaluate(form=>{
+        for(const name of ['addressProvince','addressDistrict','addressSubdistrict'])form.elements[name].classList.add('auto-filled');
+      });
+      const postcode=f.form.locator('[name=addressZipcode]');
+      for(const value of ['5','53','530','5300','53000']) {
+        await postcode.fill(value);
+        await assertAddress(f.form,address);
+      }
+      await postcode.press('Tab');
+      await assertAddress(f.form,{...address,addressZipcode:'53000'});
+      for(const name of ['addressProvince','addressDistrict','addressSubdistrict'])
+        assert.equal(await f.form.locator(`[name=${name}]`).evaluate(field=>field.classList.contains('auto-filled')),true);
+      assert.equal(f.studentWrites().length,0);assert.deepEqual(f.errors,[]);
+    } finally {await f.close();}
+  });
+  test(`An inferred province survives clearing, partial retyping and an unknown postcode (${platform})`,ui,async()=>{
+    const f=await fixture(embedded);
+    try {
+      const postcode=f.form.locator('[name=addressZipcode]');
+      await postcode.fill('53000');
+      const address={addressProvince:'อุตรดิตถ์',addressDistrict:'เมืองอุตรดิตถ์',addressSubdistrict:'ท่าอิฐ',addressNumber:'12/3'};
+      for(const name of ['addressDistrict','addressSubdistrict','addressNumber'])await f.form.locator(`[name=${name}]`).fill(address[name]);
+      for(const value of ['','5','53','530','5300','53000','99999']) {
+        await postcode.fill(value);
+        await assertAddress(f.form,{...address,addressZipcode:value});
+      }
+      assert.equal(f.studentWrites().length,0);assert.deepEqual(f.errors,[]);
+    } finally {await f.close();}
+  });
   test(`An empty center address history accepts new addresses without fetching an outside service (${platform})`,ui,async()=>{
     const f=await fixture(embedded,{emptyHints:true});
     try {
       const values={addressZipcode:'50000',addressProvince:'จังหวัดใหม่',addressDistrict:'อำเภอใหม่',addressSubdistrict:'ตำบลใหม่'};
       for(const [name,value] of Object.entries(values))await f.form.locator(`[name=${name}]`).fill(value);
       await assertAddress(f.form,values);
+      assert.equal(f.studentWrites().length,0);assert.deepEqual(f.errors,[]);
+    } finally {await f.close();}
+  });
+  test(`Grey postcode hint is not a form value until Right Arrow or the explicit button confirms it (${platform})`,ui,async()=>{
+    const f=await fixture(embedded);
+    try {
+      const {page,form}=f;
+      await fillRequired(form);
+      const address={addressProvince:'อุตรดิตถ์',addressDistrict:'เมืองอุตรดิตถ์',addressSubdistrict:'ท่าอิฐ',addressNumber:'12/3'};
+      for(const [name,value] of Object.entries(address))await form.locator(`[name=${name}]`).fill(value);
+      const postcode=form.locator('[name=addressZipcode]'),accept=page.locator('#addStudentPostcodeAccept');
+      assert.equal(await postcode.inputValue(),'');assert.equal(await postcode.getAttribute('placeholder'),'53000');
+      assert.equal(await accept.isVisible(),true);assert.equal(f.studentWrites().length,0);
+      assert.equal(await postcode.evaluate(field=>getComputedStyle(field,'::placeholder').color),'rgb(148, 163, 184)');
+      await postcode.focus();
+      await form.locator('[name=addressZipcode]').locator('..').screenshot({path:`logs/postcode-grey-hint-${platform}.png`});
+      await postcode.press('Tab');
+      assert.equal(await postcode.inputValue(),'','Tab must not accept the suggestion');
+      await page.locator('#addStudentSave').click();
+      await page.waitForFunction(()=>document.getElementById('addStudentMessage').textContent.includes('กรุณากรอกรหัสไปรษณีย์'));
+      assert.equal(f.studentWrites().length,0);
+      await postcode.press('ArrowRight');
+      await assertAddress(form,{...address,addressZipcode:'53000'});
+      assert.equal(await accept.isVisible(),false);assert.equal(await postcode.getAttribute('placeholder'),'');
+      assert.equal(await postcode.evaluate(field=>field.classList.contains('auto-filled')),true);
+      assert.equal(f.studentWrites().length,0);
+      await postcode.fill('99999');await postcode.press('ArrowRight');
+      assert.equal(await postcode.inputValue(),'99999','Existing manual postcode must not be replaced');
+      await postcode.fill('');assert.equal(await accept.isVisible(),true);await accept.click();
+      await assertAddress(form,{...address,addressZipcode:'53000'});
+      await page.locator('#addStudentCancel').click();await page.locator('#newStudentButton').click();
+      assert.equal(await postcode.inputValue(),'');assert.equal(await postcode.getAttribute('placeholder'),'');
+      assert.equal(await accept.isVisible(),false);assert.equal(f.studentWrites().length,0);assert.deepEqual(f.errors,[]);
+    } finally {await f.close();}
+  });
+  test(`Missing KSIS postcode shows a local hint and waits for user acceptance (${platform})`,ui,async()=>{
+    const address={addressProvince:'อุตรดิตถ์',addressDistrict:'เมืองอุตรดิตถ์',addressSubdistrict:'ท่าอิฐ'};
+    const f=await fixture(embedded,{ksisZipcode:'',ksisFields:address});
+    try {
+      const {page,form}=f;
+      await preview(f);await page.locator('#ksisApplyButton').click();
+      await page.waitForFunction(()=>document.querySelector('#addStudentForm [name=addressZipcode]').placeholder==='53000');
+      await assertAddress(form,{...address,addressZipcode:''});assert.equal(f.studentWrites().length,0);
+      await form.locator('[name=addressZipcode]').press('ArrowRight');
+      await assertAddress(form,{...address,addressZipcode:'53000'});
+      assert.equal(f.studentWrites().length,0);assert.deepEqual(f.errors,[]);
+    } finally {await f.close();}
+  });
+  test(`Ambiguous postcode history offers no grey value and Right Arrow cannot guess (${platform})`,ui,async()=>{
+    const f=await fixture(embedded,{extraAddresses:[{...historicalAddresses[0],zipcode:'53001'}]});
+    try {
+      const {form,page}=f;
+      for(const [name,value] of Object.entries({addressProvince:'อุตรดิตถ์',addressDistrict:'เมืองอุตรดิตถ์',addressSubdistrict:'ท่าอิฐ'}))
+        await form.locator(`[name=${name}]`).fill(value);
+      const postcode=form.locator('[name=addressZipcode]');
+      assert.equal(await postcode.getAttribute('placeholder'),'');assert.equal(await page.locator('#addStudentPostcodeAccept').isVisible(),false);
+      await postcode.press('ArrowRight');assert.equal(await postcode.inputValue(),'');
+      await postcode.fill('5300');await postcode.press('ArrowRight');assert.equal(await postcode.inputValue(),'5300');
       assert.equal(f.studentWrites().length,0);assert.deepEqual(f.errors,[]);
     } finally {await f.close();}
   });

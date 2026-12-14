@@ -436,6 +436,8 @@ test('Transactions, migrations, concurrent payments/stock/WS and failed restore 
                 ids.push((await database.query(`INSERT INTO kumon.enrollment(student_id,subject_id,current_level_master_id,starting_worksheet_master_id,en_start_date,current_status_group1_id) VALUES($1,$2,$3,$4,'2026-10-01',$5) RETURNING enrollment_id`, [person, master.subject_id, master.level_master_id, master.worksheet_master_id, statuses.get('N')])).rows[0].enrollment_id);
             }
             const payload = { enrollmentId: ids[2], billingDate: '2026-10-23', billingMonth: 10, billingYear: 2026, selectedEnrollmentIds: ids.slice(0, 2) };
+            const unpaidBefore = (await getPaymentStatus({billingMonth:10,billingYear:2026,status:'unpaid'})).rows.find(row=>row.studentId===person);
+            assert.equal(unpaidBefore.unpaidEnrollmentId, ids[0]);
             const first = await receiveReceiptPayment(payload);
             assert.deepEqual(first.receipt.receiptDetails.map((row) => row.enrollmentId), ids.slice(0, 2));
             assert.equal((await database.query('SELECT COUNT(*)::int AS n FROM kumon.billing_detail WHERE billing_id=$1', [first.billingId])).rows[0].n, 2);
@@ -443,10 +445,16 @@ test('Transactions, migrations, concurrent payments/stock/WS and failed restore 
             assert.equal(next.receipt.partiallyPaid, true); assert.equal(next.receipt.billingId, null);
             assert.deepEqual(next.receipt.receiptDetails.map((row) => row.enrollmentId), ids.slice(2));
             const status = await getPaymentStatus({ billingMonth: 10, billingYear: 2026, status: 'partial' });
-            assert.equal(status.rows.find((row) => row.studentId === person)?.unpaidEnrollmentCount, 1);
+            const partial = status.rows.find(row=>row.studentId===person);
+            assert.equal(partial.unpaidEnrollmentCount, 1);
+            assert.equal(partial.sourceEnrollmentId, ids[0], 'Receipt source remains unchanged even though it is paid');
+            assert.equal(partial.unpaidEnrollmentId, ids[2], 'Navigation must target only the remaining unpaid subject');
             const second = await receiveReceiptPayment({ ...payload, selectedEnrollmentIds: ids.slice(2) });
             assert.notEqual(first.billingId, second.billingId);
             assert.deepEqual(second.receipt.receiptDetails.map((row) => row.enrollmentId), ids.slice(2));
+            const paidRows = (await getPaymentStatus({billingMonth:10,billingYear:2026,status:'paid'})).rows.filter(row=>row.studentId===person);
+            assert.equal(paidRows.length,2);
+            assert.ok(paidRows.every(row=>row.unpaidEnrollmentId===null));
         });
         await t.test('Receipt preview changes reject before writes, while an unchanged snapshot pays normally', async () => {
             const id = await student('Printed draft conflict');

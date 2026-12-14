@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/student-manager.css?v=20261125-search-date-clarity">
+  <link rel="stylesheet" href="/css/student-manager.css?v=20261214-postcode-suggestion">
   <link rel="stylesheet" href="/css/app-scale.css?v=20261030-project-audit">
   <link rel="stylesheet" href="/css/app-menu.css?v=20261023-update-anytime">
   <link rel="stylesheet" href="/css/workspace-controls.css?v=20261023-page-tools">
@@ -346,7 +346,13 @@
           <div class="section-label">ที่อยู่ / หมายเหตุ</div>
           <div class="subtle" id="addStudentAddressHelp">พิมพ์ที่อยู่ใหม่ได้ หรือเลือกจากข้อมูลที่เคยบันทึกไว้</div>
             <div class="fields-grid add-student-address-grid">
-            <label><span>รหัสไปรษณีย์</span><input name="addressZipcode" type="text" inputmode="numeric" maxlength="5" list="zipcodeHints"></label>
+            <label><span>รหัสไปรษณีย์</span>
+              <span class="postcode-suggestion-control">
+                <input name="addressZipcode" type="text" inputmode="numeric" maxlength="5" list="zipcodeHints" aria-describedby="addStudentPostcodeHint" autocomplete="off">
+                <button type="button" id="addStudentPostcodeAccept" class="postcode-suggestion-accept" title="กดลูกศรขวาเพื่อใช้รหัสแนะนำ" hidden>→</button>
+              </span>
+              <span id="addStudentPostcodeHint" class="postcode-suggestion-status" role="status" aria-live="polite"></span>
+            </label>
             <label><span>จังหวัด</span><input name="addressProvince" type="text" list="provinceHints" autocomplete="off" placeholder="พิมพ์หรือเลือกจังหวัด" aria-describedby="addStudentAddressHelp"></label>
             <label><span>อำเภอ</span><input name="addressDistrict" type="text" list="districtHints" autocomplete="off" placeholder="พิมพ์หรือเลือกอำเภอ / เขต" aria-describedby="addStudentAddressHelp"></label>
             <label><span>ตำบล</span><input name="addressSubdistrict" type="text" list="subdistrictHints" autocomplete="off" placeholder="พิมพ์หรือเลือกตำบล / แขวง" aria-describedby="addStudentAddressHelp"></label>

@@ -35,7 +35,7 @@ async function fixture({ role = "admin", enrollmentStatus = "C" } = {}) {
             const rows = [
                 { studentId: 999, studentName: student.displayName, sourceEnrollmentId: 202, subjects: "ME #101 A, EFL #202 A", paymentState: "unpaid", isPaid: false, isPartial: false, expectedNetAmount: 3400 },
                 { studentId: 998, studentName: "เด็กจ่ายแล้ว", sourceEnrollmentId: 201, subjects: "ME #201 A", paymentState: "paid", isPaid: true, isPartial: false, netAmount: 1700 },
-                { studentId: 997, studentName: "เด็กจ่ายบางส่วน", sourceEnrollmentId: 200, subjects: "ME #200 A", paymentState: "partial", isPaid: false, isPartial: true, unpaidNetAmount: 1700 }
+                { studentId: 997, studentName: "เด็กจ่ายบางส่วน", sourceEnrollmentId: 200, unpaidEnrollmentId: 200, subjects: "ME #200 A", paymentState: "partial", isPaid: false, isPartial: true, unpaidNetAmount: 1700 }
             ];
             const status = url.searchParams.get("status");
             data = { success: true, billingMonth: 10, billingYear: 2026, rows: status === "all" ? rows : rows.filter((row) => row.paymentState === status),
@@ -55,7 +55,7 @@ test("Unpaid status pill navigates the same tab to the exact student and subject
     try {
         const page = await f.context.newPage();
         await page.goto(`${f.base}/payment.html`);
-        const link = page.locator(".payment-unpaid-shortcut"); await link.waitFor();
+        const link = page.locator(".payment-unpaid-shortcut.is-unpaid"); await link.waitFor();
         assert.equal(await link.innerText(), "ยังไม่จ่าย");
         assert.equal(await link.getAttribute("target"), null);
         assert.equal(await page.locator(".payment-unpaid-label").isVisible(), false);
@@ -68,6 +68,7 @@ test("Unpaid status pill navigates the same tab to the exact student and subject
         await page.locator('[data-status-filter="all"]').click();
         await page.waitForFunction(() => document.querySelectorAll(".payment-table tbody tr").length === 3);
         assert.equal(await link.count(), 1);
+        assert.equal(await page.locator('.payment-unpaid-shortcut.is-partial').count(), 1);
         assert.equal(await page.locator(".payment-table tbody td:last-child button").count(), 3);
         assert.equal(await page.locator(".payment-table tbody td:first-child .status-pill:visible").count(), 3);
         await page.screenshot({ path: path.join(os.tmpdir(), "kumondb-payment-absent-link.png"), fullPage: true });

@@ -864,6 +864,29 @@ html[data-role="instructor"] .payment-unpaid-label { display: none; }
   text-align: center;
 }
 
+.receipt-promotion {
+  margin-top: 4mm;
+  border-top: 1px dashed #111827;
+  padding-top: 3mm;
+  color: #000;
+  font-family: Arial, Tahoma, sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+  break-inside: avoid;
+}
+
+.receipt-promotion strong {
+  font-size: 16px;
+}
+
+.receipt-promotion-qr {
+  display: block;
+  width: 32mm;
+  height: 32mm;
+  max-width: 100%;
+  margin: 1mm auto;
+}
+
 .receipt-title {
   font-size: 18px;
   font-weight: 700;

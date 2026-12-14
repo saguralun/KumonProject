@@ -7,10 +7,10 @@ import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { createApplicationDesktop } from '../../services/ksisDesktop.js';
 
-export async function controlFixture(pageName, handle, { embedded = false } = {}) {
+export async function controlFixture(pageName, handle, { embedded = false, role = 'admin' } = {}) {
   const requests = [], errors = [], app = express(); app.use(express.json());
   app.get('/migration.html', (_req, res) => res.sendFile(path.resolve('migration/migrationCenter.html')));
-  app.get('/api/auth/me', (_req, res) => res.json({ user: { role: 'admin', displayName: 'Controls fixture' }, permissions: ['*'] }));
+  app.get('/api/auth/me', (_req, res) => res.json({ user: { role, displayName: 'Controls fixture' }, permissions: ['*'] }));
   app.use('/api', async (req, res) => {
     requests.push({ path: req.path, method: req.method, body: req.body });
     try {

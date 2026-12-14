@@ -44,6 +44,7 @@ import {
     validateAddEnrollmentForm
 } from "./studentAddEnrollment.js";
 import {
+    bindAddStudentPostcodeSuggestion,
     checkAddStudentDuplicateNow,
     copyAddressFromSelectedStudent,
     queueAddStudentDuplicateCheck,
@@ -1251,6 +1252,7 @@ function bindEvents() {
     els.addStudentClose.addEventListener("click", closeAddStudentModal);
     els.copyAddressSearchButton.addEventListener("click", searchCopyAddressStudents);
     els.copyAddressApplyButton.addEventListener("click", copyAddressFromSelectedStudent);
+    bindAddStudentPostcodeSuggestion();
     bindSelectAllInput(els.copyAddressSearch);
     els.copyAddressSearch.addEventListener("keydown", (event) => {
         if (event.key === "Enter") {

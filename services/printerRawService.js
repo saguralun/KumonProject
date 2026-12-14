@@ -1,5 +1,7 @@
 import { discoverPrinterHost } from "./printerDiscoveryService.js";
 import { renderLinesToBitmap } from "./receiptBitmapRenderer.js";
+import { receiptPromotion } from '../public/js/receiptPromotion.js';
+import { buildReceiptPromotionRaster } from './receiptPromotionRaster.js';
 import { sendViaLan } from "./printerTransportLan.js";
 import { sendViaUsb } from "./printerTransportUsb.js";
 import { createPrinterQueue } from "./printerQueue.js";
@@ -208,10 +210,10 @@ export async function printRawAsciiTest() {
 }
 
 // Mirrors renderReceipt() in public/js/payment.js line for line — keep
-// the two in sync if the on-screen receipt layout changes. Everything
-// stays plain ASCII except the student's own name/nickname (rendered as a
-// bitmap — this printer's font ROM has no Thai glyphs at all, see
-// buildAsciiTestPayload's comment), which is why money is printed as
+// the two in sync if the on-screen receipt layout changes. The ledger
+// uses plain ASCII, with bitmaps for Thai student names and the promotion
+// footer because this printer's font ROM has no Thai glyphs (see
+// buildAsciiTestPayload). That is why money is printed as
 // "1,700.00 THB" here instead of "...บาท" like the on-screen version.
 export function buildReceiptPayload(receipt) {
     const { name: studentNamePart, nickname: studentNicknamePart } = splitNickname(receipt.studentName);
@@ -289,6 +291,14 @@ export function buildReceiptPayload(receipt) {
         escposDashLine(),
         escposAlignCenter(),
         escposAscii("Thank you"),
+        escposFeed(1),
+        escposDashLine(),
+        renderLinesToBitmap([
+            { text: receiptPromotion.title, fontSize: 28, bold: true, align: 'center' },
+            { text: receiptPromotion.description, fontSize: 24, align: 'center' }
+        ]),
+        buildReceiptPromotionRaster(),
+        renderLinesToBitmap([{ text: receiptPromotion.invitation, fontSize: 24, align: 'center' }]),
         escposFeed(4),
         escposCut()
     ]);

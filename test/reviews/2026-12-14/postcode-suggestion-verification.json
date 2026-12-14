@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-14",
+  "baseCommit": "ef1dcaf",
+  "request": "Preserve matching address fields when entering a postcode, and offer a grey postcode suggestion with explicit Right Arrow confirmation when KSIS leaves it empty.",
+  "before": {
+    "inferredProvinceErasureReproducedInBrowserAndDesktop": true,
+    "reason": "An inferred province was replaced with an empty value while clearing or partially retyping a postcode, or entering a postcode absent from historical hints.",
+    "evidence": "logs/round4-postcode-retain-before.log"
+  },
+  "behavior": [
+    "Keep province, district, subdistrict and other address values while a postcode is cleared, incomplete or absent from history.",
+    "Retain existing known-postcode province inference only for a complete five-digit postcode and an empty or previously inferred province.",
+    "For an empty postcode, match all three populated address parts against historical student address suggestions and require exactly one distinct valid postcode.",
+    "Show the suggested code in grey using an input placeholder and an accessible arrow button; keep the actual form value empty until explicit acceptance.",
+    "Accept Right Arrow only in the empty postcode input, or an explicit click on the arrow button. Recompute the suggestion at acceptance time; never replace an entered postcode.",
+    "Use the existing input/validation flow after confirmation, preserve all address values and do not automatically save a student.",
+    "No suggestion is offered for missing/unknown address parts, invalid history or multiple distinct matching postcodes. Manual entry and the historical datalists remain available.",
+    "Copy, full/partial KSIS import, form reset and unsaved-work behavior are retained."
+  ],
+  "verification": {
+    "pureSuggestionTestsPassed": 5,
+    "addressBrowserAndDesktopTestsPassed": 24,
+    "relatedPreviewDraftAndBirthDateTestsPassed": 8,
+    "totalPassed": 37,
+    "productionDataWrites": false,
+    "productionSchemaChanges": false,
+    "liveKsisWrites": false,
+    "commitPushOrProductionRestart": false
+  },
+  "evidence": [
+    "logs/round4-postcode-confirm-verified.log",
+    "logs/postcode-grey-hint-browser.png",
+    "logs/postcode-grey-hint-desktop.png"
+  ],
+  "limits": [
+    "Suggestions use saved address history rather than a complete national postal directory. A grey hint is a candidate requiring user confirmation, not independent validation of that historical address.",
+    "Tests use isolated mock APIs and synthetic student data. No student or live KSIS record was saved."
+  ]
+}
