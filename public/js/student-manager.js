@@ -200,7 +200,11 @@ window.kumonLeaveGuard?.register('นักเรียน/วิชา', () => 
 }));
 
 function canMarkEnrollmentAbsent(enrollment) {
-    return ['C', 'R'].includes(enrollment?.statusGroup1Code);
+    if (['C', 'R'].includes(enrollment?.statusGroup1Code)) return true;
+    // Resume after a long absence produces N/EO. The existing Delete flag
+    // already identifies a subject with stored billing, WS/AT/CD or status
+    // history; a completely unused new subject keeps its original controls.
+    return ['N', 'EO'].includes(enrollment?.statusGroup1Code) && enrollment.canDeleteEnrollment === false;
 }
 
 function syncStudentControls() {

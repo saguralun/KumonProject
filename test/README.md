@@ -426,6 +426,17 @@ restart-helper test, not necessary for this suite's application regression check
   confirmation and background-print fixtures retain their behavior.
   Evidence: `reviews/2026-12-14/receipt-layout-verification.json`.
 
+- `studentResumeAbsent.ui.test.js` additionally covers long-gap Resume outcomes
+  N/EO with stored activity. The shared Absent visibility/enabled/deep-link rule
+  reuses the existing profile's Delete eligibility: C/R retain their controls,
+  while N/EO are eligible only when stored usage makes Delete unavailable.
+  Fresh unused N/EO and IT retain their original restrictions, and Guest stays
+  excluded. The existing Preview/confirmation action changes attendance only.
+  Disposable PostgreSQL round trips A to resumed N/EO and back to A preserve
+  current Start Date/H, all other enrollment columns, other subjects, existing
+  status history, receipts and details, and reject replayed confirmations.
+  Evidence: `reviews/2026-12-14/resumed-new-absent-verification.json`.
+
 Passing these checks does not prove an untested live KSIS change, printer,
 network outage or production deployment works. Never run live save/restore/
 restart actions without separate authorization.

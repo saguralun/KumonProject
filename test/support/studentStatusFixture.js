@@ -1,11 +1,12 @@
 import { controlFixture } from './controlFixture.js';
 
-export async function studentStatusFixture(embedded, initialStatus = 'A') {
-  const config = { status: initialStatus, failRead: false, holdDate: null, hold: null, staleOnce: false, revision: 1 };
-  const statuses = ['C', 'A', 'R', 'N', 'EO', 'OT', 'CP'].map((code, index) => ({ id: index + 1, code, group: 1, name: code }));
+export async function studentStatusFixture(embedded, initialStatus = 'A', { hasHistory = true, role = 'admin' } = {}) {
+  const config = { status: initialStatus, hasHistory, failRead: false, holdDate: null, hold: null, staleOnce: false, revision: 1 };
+  const statuses = ['C', 'A', 'R', 'N', 'EO', 'OT', 'CP', 'IT'].map((code, index) => ({ id: index + 1, code, group: 1, name: code }));
   const student = { studentId: 1, firstName: 'Preview', lastName: 'Child', displayName: 'Preview Child', prefixId: 1, genderId: 1, schoolGradeId: 1 };
   const profile = () => ({ student, enrollments: [{ enrollmentId: 10, subjectId: 1, subjectCode: 'ME', currentLevelMasterId: 1, currentLevelCode: 'A',
-    startingWorksheetMasterId: 1, enStartDate: '2026-01-01', currentStatusGroup1Id: statuses.find(s => s.code === config.status).id, statusGroup1Code: config.status }] });
+    startingWorksheetMasterId: 1, enStartDate: '2026-01-01', canDeleteEnrollment: !config.hasHistory,
+    currentStatusGroup1Id: statuses.find(s => s.code === config.status).id, statusGroup1Code: config.status }] });
   const masters = { prefixes: [{ id: 1, name: 'ด.ช.' }], genders: [{ id: 1, name: 'ชาย' }], grades: [{ id: 1, label: 'PK3' }], subjects: [{ id: 1, code: 'ME', name: 'Math' }],
     statuses, levels: [{ id: 1, subjectId: 1, code: 'A', type: 1 }], worksheets: [{ id: 1, levelMasterId: 1, worksheetNo: 1 }], schedules: [], dtMasters: [], studentHints: {}, addressRows: [] };
   const f = await controlFixture('student-manager', async (req, res) => {
@@ -28,7 +29,7 @@ export async function studentStatusFixture(embedded, initialStatus = 'A') {
       res.json({ profile: profile(), enrollmentId: 10, message: 'Fixture status saved' }); return true;
     }
     return false;
-  }, { embedded });
+  }, { embedded, role });
   return { ...f, config, async load() {
     await f.page.locator('#studentSearch').fill('Preview');
     await f.page.locator('[data-student-id="1"]').click();

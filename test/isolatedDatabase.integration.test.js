@@ -777,6 +777,45 @@ test('Transactions, migrations, concurrent payments/stock/WS and failed restore 
                 'An existing Absent entry for this period is retained rather than duplicated');
             await assert.rejects(applyEnrollmentStatusAction(before.student_id, id, {action: 'absent', expectedPlan: absent.preview.fingerprint}), {statusCode: 409});
         });
+        for (const withOther of [false, true]) await t.test(`A mistaken long-gap Resume to ${withOther ? 'EO' : 'N'} can return to Absent with all existing records preserved`, async () => {
+            const id = await student(`Resume correction ${withOther ? 'EO' : 'N'}`);
+            const initial = (await database.query('SELECT * FROM kumon.enrollment WHERE enrollment_id=$1', [id])).rows[0];
+            assert.equal((await getStudentProfile(initial.student_id)).enrollments.find(row=>row.enrollmentId===id).canDeleteEnrollment,true);
+            await payment(id);
+            await applyEnrollmentStatusAction(initial.student_id,id,{action:'absent'});
+            if (withOther) {
+                const master = (await database.query(`SELECT wm.worksheet_master_id,wm.level_master_id,lm.subject_id FROM kumon.worksheet_master wm
+                    JOIN kumon.level_master lm ON lm.level_master_id=wm.level_master_id JOIN kumon.subject_master sm ON sm.subject_id=lm.subject_id
+                    WHERE sm.subject_code='EFL' AND lm.level_type=1 ORDER BY wm.worksheet_master_id LIMIT 1`)).rows[0];
+                await database.query(`INSERT INTO kumon.enrollment(student_id,subject_id,current_level_master_id,starting_worksheet_master_id,en_start_date,current_status_group1_id)
+                    VALUES($1,$2,$3,$4,'2026-10-01',$5)`,[initial.student_id,master.subject_id,master.level_master_id,master.worksheet_master_id,statuses.get('C')]);
+            }
+            const resume = await previewEnrollmentStatusAction(initial.student_id,id,{action:'resume',resumeDate:'2027-03-15'});
+            assert.equal(resume.preview.statusCode,withOther?'EO':'N');
+            const result = await applyEnrollmentStatusAction(initial.student_id,id,{action:'resume',resumeDate:'2027-03-15',expectedPlan:resume.preview.fingerprint});
+            const enrollment = result.profile.enrollments.find(row=>row.enrollmentId===id);
+            assert.equal(enrollment.canDeleteEnrollment,false,'The UI can identify stored usage with existing profile metadata');
+            assert.equal(enrollment.enStartDate,'2027-03-15');assert.equal(enrollment.statusGroup2Code,'H');
+            const rows = async () => ({
+                enrollment:(await database.query('SELECT * FROM kumon.enrollment WHERE student_id=$1 ORDER BY enrollment_id',[initial.student_id])).rows,
+                history:(await database.query('SELECT * FROM kumon.enrollment_status WHERE enrollment_id=$1 ORDER BY enrollment_status_id',[id])).rows,
+                bills:(await database.query('SELECT * FROM kumon.billing WHERE student_id=$1 ORDER BY billing_id',[initial.student_id])).rows,
+                details:(await database.query('SELECT * FROM kumon.billing_detail WHERE enrollment_id=$1 ORDER BY billing_detail_id',[id])).rows
+            });
+            const before = await rows();
+            const absent = await previewEnrollmentStatusAction(initial.student_id,id,{action:'absent'});
+            assert.equal(absent.preview.startDate,'2027-03-15');assert.equal(absent.preview.changesStartDate,false);
+            assert.deepEqual(await rows(),before,'Preview does not alter resumed data');
+            const reverted = await applyEnrollmentStatusAction(initial.student_id,id,{action:'absent',expectedPlan:absent.preview.fingerprint});
+            assert.equal(reverted.profile.enrollments.find(row=>row.enrollmentId===id).statusGroup1Code,'A');
+            const after = await rows();
+            const retained = value => value.enrollment.map(row=>row.enrollment_id===id
+                ? Object.fromEntries(Object.entries(row).filter(([key])=>!['current_status_group1_id','updated_at'].includes(key))) : row);
+            assert.deepEqual(retained(after),retained(before),'Only target attendance and updated_at may change; other subjects, start date and H remain');
+            assert.deepEqual(after.history,before.history);assert.deepEqual(after.bills,before.bills);assert.deepEqual(after.details,before.details);
+            await assert.rejects(applyEnrollmentStatusAction(initial.student_id,id,{action:'absent',expectedPlan:absent.preview.fingerprint}),{statusCode:409});
+            assert.deepEqual(await rows(),after);
+        });
         await t.test('Concurrent student status actions return profiles without holding connections while requesting more', async () => {
             const ids = await Promise.all(Array.from({ length: 10 }, (_, index) => student(`Status${index}`)));
             const result = await database.query('SELECT enrollment_id,student_id FROM kumon.enrollment WHERE enrollment_id=ANY($1)', [ids]);

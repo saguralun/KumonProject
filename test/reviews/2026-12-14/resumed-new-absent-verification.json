@@ -1,0 +1,38 @@
+{
+  "date": "2026-12-14",
+  "baseCommit": "51224ec",
+  "request": "Allow returning a mistakenly resumed historical enrollment to Absent when Resume produced New Enrollment instead of R.",
+  "cause": "Resume after more than three missed billing months produces N, or EO when another subject is active. The browser's shared Absent predicate accepted only C/R.",
+  "before": {
+    "nAndEoUiFailures": 4,
+    "reproductionLog": "logs/round4-resumed-new-absent-before.log"
+  },
+  "behavior": [
+    "Retain C/R Absent eligibility. Also allow N/EO only when canDeleteEnrollment is explicitly false, indicating existing billing, WS/AT/CD or attendance-history usage under the current profile contract.",
+    "Use the same predicate for button visibility, enabled state and Payment deep-link focus. No additional schema, usage query or provenance storage is introduced.",
+    "Keep unused new subjects under their existing edit/delete controls. Do not extend eligibility to IT or change Guest access, OT, Resume or completion controls.",
+    "Use the existing read-only Preview, explicit confirmation, billing-period rule and stale-plan guard.",
+    "Returning to A preserves current Start Date and Special Status and does not reconstruct their pre-Resume values.",
+    "No live student status is changed by this implementation task."
+  ],
+  "verification": {
+    "statusServicePreviewAndPermissionTestsPassed": 11,
+    "browserAndDesktopTestsPassed": 36,
+    "disposablePostgreSqlTestsPassed": 55,
+    "totalPassed": 102,
+    "failedOrSkipped": 0,
+    "databaseRoundTrips": ["A to resumed N to A", "A to resumed EO to A"]
+  },
+  "evidence": [
+    "logs/round4-resumed-new-absent-ui.log",
+    "logs/round4-resumed-new-absent-database.log"
+  ],
+  "productionDataWrites": false,
+  "productionSchemaChanges": false,
+  "realPaymentPrintOrKsisSave": false,
+  "commitPushOrProductionRestart": false,
+  "limits": [
+    "Stored usage indicates an existing enrollment, not proof of a particular past Resume operation. The rule covers historical N/EO generally.",
+    "Changing attendance does not automatically undo a receipt or pre-Resume dates; the confirmation continues to display the retained current values and target period."
+  ]
+}
