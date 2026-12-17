@@ -696,10 +696,11 @@ function setActionButton(button, icon, text) {
 export function updateSecondaryActions() {
     const context = state.context;
     els.adjustmentsOpen.disabled = !context || state.isLoadingContext;
-    const latestAt = context?.completionState?.latestAtCompletion;
+    const latestAt = context?.completionState?.atCompletion?.latestAttempt;
+    els.editLastAtButton.textContent = latestAt ? `แก้ AT ระดับ ${latestAt.levelCode}` : 'แก้ AT ระดับปัจจุบัน';
     els.editLastAtButton.classList.toggle('hidden', !latestAt);
     els.editLastAtButton.disabled = !latestAt || state.isLoadingContext || state.isSaving || state.isCompletingLevel || state.isCompletingZun || isHistoryEditPending();
-    els.editLastAtButton.title = latestAt ? `แก้ผลสอบ ${latestAt.levelCode} วันที่ ${formatDateDisplay(latestAt.atDate)} โดยไม่เลื่อนระดับซ้ำ` : '';
+    els.editLastAtButton.title = latestAt ? `แก้ผลสอบ ${latestAt.levelCode} วันที่ ${formatDateDisplay(latestAt.atDate)}` : '';
 
     if (!context) {
         els.completeWsLevel.disabled = true;

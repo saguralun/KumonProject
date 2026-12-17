@@ -860,7 +860,7 @@ function bindEvents() {
         const latestAttempt = state.context?.completionState?.atCompletion?.latestAttempt;
 
         if (latestAttempt) {
-            els.atModalTitle.textContent = "แก้ AT ล่าสุด";
+            els.atModalTitle.textContent = `แก้ AT ระดับ ${latestAttempt.levelCode}`;
             els.atModalSubtitle.textContent = `แก้ ${latestAttempt.levelCode} • ${formatDateDisplay(latestAttempt.atDate)}`;
             fillAtFormFromSource({
                 source: latestAttempt,

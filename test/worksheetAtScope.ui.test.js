@@ -19,13 +19,13 @@ for (const embedded of [false, true]) test(`New levels start at WS 1 after passi
   const f = await controlFixture('worksheet', async (req, res) => {
     if (req.path === '/worksheet/enrollments/1/context') {
       const value = context(1);
-      const advanced = scenario === 'edit' || completed && ['advance', 'free'].includes(scenario);
+      const advanced = completed && ['advance', 'free'].includes(scenario);
       value.enrollment.currentLevelMasterId = advanced ? 11 : 10;
       value.enrollment.currentLevelCode = advanced ? 'D' : 'C';
       value.worksheetOptions.main = [1, 101, 191].map(worksheetNo => ({ worksheetNo }));
       value.worksheetOptions.zun = [1, 21].map(worksheetNo => ({ worksheetNo }));
       value.defaults.zunWorksheetNo = 21;
-      if (scenario === 'edit') value.completionState.latestAtCompletion = { atUsedId: 77, atMasterId: 100, levelMasterId: 10,
+      if (scenario === 'edit') value.completionState.atCompletion.latestAttempt = { atUsedId: 77, atMasterId: 100, levelMasterId: 10,
         levelCode: 'C', atDate: '2026-10-20', score: 80, usedTime: 5, atGroup: 1, isPass: true, maxScore: 100, maxTime: 10 };
       if (scenario === 'free') {
         value.completionState.atCompletion.canComplete = false;

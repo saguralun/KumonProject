@@ -190,7 +190,7 @@ export function openAtModal({ editLatest = false } = {}) {
     }
 
     const atCompletion = state.context.completionState?.atCompletion;
-    const latestAt = state.context.completionState?.latestAtCompletion;
+    const latestAt = atCompletion?.latestAttempt;
     const source = editLatest || !atCompletion?.canComplete
         ? latestAt
         : atCompletion;
@@ -205,7 +205,7 @@ export function openAtModal({ editLatest = false } = {}) {
         ? `แก้ ${source.levelCode} • ${formatDateDisplay(source.atDate)}`
         : `${state.context.enrollment.currentLevelCode} • ${atAttemptLabel(atCompletion)}`;
 
-    els.atModalTitle.textContent = isEdit ? "แก้ AT ล่าสุด" : "จบ WS Level";
+    els.atModalTitle.textContent = isEdit ? `แก้ AT ระดับ ${source.levelCode}` : "จบ WS Level";
     els.atModalSubtitle.textContent = subtitle;
     fillAtFormFromSource({
         source,
