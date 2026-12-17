@@ -66,6 +66,11 @@ test('One Preview opens KSIS beside the existing form, waits for manual fixture 
         await main.locator('#addStudentModal:not(.hidden)').waitFor();
         await main.locator('#addStudentForm [name=firstName]').fill('ชื่อที่พิมพ์ไว้');
         await main.locator('#addStudentForm [name=nickname]').fill('ข้อมูลเดิม');
+        await main.locator('#ksisStudentUrl').fill('https://kao.ksis.kumon.com/kth/#/student/');
+        await main.locator('#ksisPreviewButton').click();
+        await main.locator('#ksisImportStatus').filter({ hasText: 'Preview ไม่สำเร็จ (400)' }).waitFor({ timeout: 5000 });
+        assert.equal(await main.locator('#ksisStudentPane').isVisible(), false);
+        assert.equal(await main.locator('#addStudentForm [name=nickname]').inputValue(), 'ข้อมูลเดิม');
         await main.locator('#ksisStudentUrl').fill(sourceUrl);
         await main.locator('#ksisPreviewButton').click();
         await main.waitForFunction(() => document.getElementById('ksisImportStatus').textContent.includes('เข้าสู่ระบบ KSIS ด้านขวา'));

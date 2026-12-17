@@ -62,16 +62,15 @@ async function previewKsis() {
     els.ksisPreviewButton.disabled = true;
     els.ksisApplyButton.disabled = true;
     els.ksisImportStatus.textContent = "กำลังอ่าน KSIS...";
-    showStudentView(Boolean(window.kumonDesktop));
     try {
         const deadline = Date.now() + 5 * 60000;
         let action = 'start', data;
         while (requestId === generation && activePreview === previewId) {
             data = await requestJson('/api/students/ksis/preview', { method: 'POST', signal: AbortSignal.timeout(30000), body: JSON.stringify({ url, action, previewId }) });
             if (requestId !== generation || activePreview !== previewId) return;
-            updateStudentView();
             if (data.student) break;
             if (data.previewId !== previewId || !['login', 'reading'].includes(data.phase)) throw new Error('ตัวแอปยังไม่รองรับ Preview อัตโนมัติ กรุณาปิดเปิด KumonDB หลังอัปเดต แล้วลองใหม่');
+            if (action === 'start') showStudentView(Boolean(window.kumonDesktop));
             els.ksisImportStatus.textContent = data.requiresLogin || data.phase === 'login'
                 ? 'กรุณาเข้าสู่ระบบ KSIS ด้านขวา โปรแกรมจะอ่านข้อมูลต่อให้อัตโนมัติ'
                 : 'กำลังรอหน้าข้อมูลนักเรียน KSIS โหลด...';
@@ -92,7 +91,12 @@ async function previewKsis() {
             ? "ตรวจข้อมูลก่อนนำลงฟอร์ม • ชื่อเล่นยังไม่ได้ระบุ"
             : "ตรวจข้อมูลก่อนนำลงฟอร์ม • ต้องเลือกคำนำหน้าเอง";
     } catch (error) {
-        if (requestId === generation) { stopPreview(); els.ksisImportStatus.textContent = error.name === 'TimeoutError' ? 'อ่าน KSIS ใช้เวลานานเกินไป กรุณาลอง Preview ใหม่' : error.message; }
+        if (requestId !== generation) return;
+        stopPreview();
+        const reason = error.name === 'TimeoutError' ? 'อ่าน KSIS ใช้เวลานานเกินไป กรุณาลอง Preview ใหม่'
+            : error.message || 'กรุณาลองใหม่อีกครั้ง';
+        els.ksisImportStatus.textContent = `Preview ไม่สำเร็จ${error.statusCode ? ' (' + error.statusCode + ')' : ''} — ${reason}`;
+        els.ksisImportStatus.scrollIntoView({ block: 'nearest' });
     } finally {
         if (requestId === generation) els.ksisPreviewButton.disabled = false;
     }
