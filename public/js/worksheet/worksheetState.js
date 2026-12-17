@@ -33,6 +33,7 @@ export const els = {
     completionHint: document.getElementById('completionHint'),
     completionActions: document.getElementById('completionActions'),
     editLastAtButton: document.getElementById("editLastAtButton"),
+    adjustmentsOpen: document.getElementById("wsAdjustmentsOpen"),
     completeZunLevel: document.getElementById("completeZunLevel"),
     receiveCd: document.getElementById("receiveCd"),
     findIncompleteWs: document.getElementById("findIncompleteWs"),

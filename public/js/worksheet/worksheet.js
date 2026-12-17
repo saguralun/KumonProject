@@ -21,6 +21,7 @@ import {
 } from "./worksheetHistory.js";
 import { bindWorksheetKeyboard } from "./worksheetKeyboard.js";
 import { worksheetApi } from "./worksheetApi.js";
+import {bindWorksheetAdjustmentDialogs,confirmWorksheetCancellation,openWorksheetAdjustments,worksheetEntrySnapshot} from './worksheetAdjustments.js';
 import {
     focusWorksheetControl,
     receiveCd,
@@ -165,7 +166,7 @@ function renderHistoryTable({ scrollToTop = false } = {}) {
         const kind = historyDraftKind(input), field = historyDraftFields[kind];
         const drafts = field.drafts.get(Number(state.context?.enrollment.enrollmentId));
         const draft = drafts?.get(Number(input.dataset[field.id]));
-        if (draft !== undefined) input.value = kind === 'number' ? draft.value : draft;
+        if (draft !== undefined) input.value = typeof draft === 'object' ? draft.value : draft;
         syncHistoryDraft(input);
     }
     renderUnavailableHistoryDrafts();
@@ -213,7 +214,7 @@ function syncHistoryDraft(input, { cancel = false, fromUser = false } = {}) {
             value: input.value,
             expectedWorksheetMasterId: fromUser || !previous ? row.worksheetMasterId : previous.expectedWorksheetMasterId,
             expectedActualWorksheetNo: fromUser || !previous ? row.actualWorksheetNo : previous.expectedActualWorksheetNo
-        } : input.value);
+        } : {value:input.value,expected:fromUser || !previous ? worksheetEntrySnapshot(row) : previous.expected});
     } else clearHistoryDraft(enrollmentId, recordId, kind);
     const notice = input.closest('td').querySelector(`[${field.notice}]`);
     notice.hidden = !dirty;
@@ -233,7 +234,7 @@ function renderUnavailableHistoryDrafts() {
             const tr = els.historyTableWrap.querySelector(`[data-history-record-id="${recordId}"]`);
             const notice = document.createElement('div'); notice.className = 'history-date-draft';
             const description = document.createElement('div');
-            const value = kind === 'number' ? draft.value : formatDateDisplay(draft);
+            const value = kind === 'number' ? draft.value : formatDateDisplay(typeof draft==='object'?draft.value:draft);
             description.textContent = `ค่าที่แก้ไว้: ${value || '(ยังไม่กรอก)'} • ${row?.isStockProcessed ? 'ตัดสต็อกแล้ว จึงบันทึกการแก้ไขไม่ได้' : `WS #${recordId} ไม่อยู่ในรายการที่แสดง เพิ่มจำนวนประวัติเพื่อตรวจรายการก่อนบันทึก`}`;
             const cancel = document.createElement('button'); cancel.type = 'button';
             cancel.setAttribute(`data-cancel-history-${kind}-id`, recordId);
@@ -439,6 +440,43 @@ async function deleteHistoryRecord(worksheetUsedId) {
     }
 }
 
+async function cancelProcessedHistoryRecord(worksheetUsedId) {
+    const context=state.context,generation=contextGeneration;
+    const owner=Number(context?.enrollment.enrollmentId),id=Number(worksheetUsedId);
+    if(!context||state.isSaving||state.isLoadingContext||state.isCompletingLevel||state.isCompletingZun||state.pendingHistoryEdits.has(owner))return;
+    const row=state.history.find(item=>Number(item.worksheetUsedId)===id);
+    if(row?.isStockProcessed!==true)return;
+    const current=()=>state.context===context&&contextGeneration===generation;
+    state.pendingHistoryEdits.add(owner);syncHistoryNumberEditControls();updatePreview();
+    let outcome;
+    try {
+        const preview=await worksheetApi.cancellationPreview(owner,id);
+        if(!current())return;
+        const reason=await confirmWorksheetCancellation(preview);
+        if(!reason||!current())return;
+        setStatus('กำลังยกเลิกรายการ กรุณารอผล • ใช้ครั้งแรกจะสำรองข้อมูลก่อน');
+        const result=await worksheetApi.cancelProcessedEntry({enrollmentId:owner,worksheetUsedId:id,expected:preview.expected,reason});
+        clearHistoryDraft(owner,id,'date');clearHistoryDraft(owner,id,'number');
+        if(!current())return;
+        state.history=state.history.filter(item=>Number(item.worksheetUsedId)!==id);context.history=state.history;
+        context.completionState=result.completionState || context.completionState;
+        context.worksheetProgress=result.worksheetProgress || context.worksheetProgress;
+        context.gradeSyncStatus=result.gradeSyncStatus;
+        context.worksheetPacketSummary=result.worksheetPacketSummary || context.worksheetPacketSummary;
+        state.worksheetPacketSummary=context.worksheetPacketSummary;
+        renderHistoryTable();
+        const refreshed=await refreshHistory();if(!current())return;
+        renderWorksheetProgress();renderWorksheetPacketSummary(state.worksheetPacketSummary);updateSecondaryActions();
+        outcome=[result.alreadyCancelled?'รายการนี้ถูกยกเลิกแล้ว ไม่คืนสต็อกซ้ำ':result.stockReturned
+            ?'ยกเลิก WS แล้ว คืนสต็อกชุดเดิม 1 ชุดทันที':'ยกเลิก WS auto แล้ว สต็อกไม่เปลี่ยน',refreshed?'success':'neutral'];
+        if(!refreshed)outcome[0]+=' • กรุณาโหลดประวัติใหม่';
+    }catch(error){if(current())outcome=[error.message,'error'];}
+    finally {
+        state.pendingHistoryEdits.delete(owner);
+        if(current()) {for(const element of els.historyTableWrap.querySelectorAll('input,button'))element.disabled=false;updatePreview();if(outcome)setStatus(...outcome);}
+    }
+}
+
 async function updateHistoryRecordDate(worksheetUsedId, worksheetDate, input) {
     if (!state.context || state.isSaving || state.isLoadingContext || input.disabled || !worksheetUsedId
         || state.pendingHistoryEdits.has(Number(state.context.enrollment.enrollmentId))) {
@@ -453,7 +491,7 @@ async function updateHistoryRecordDate(worksheetUsedId, worksheetDate, input) {
 
     if (
         !row ||
-        row.isStockProcessed !== false ||
+        typeof row.isStockProcessed !== 'boolean' ||
         row.worksheetDate === worksheetDate
     ) {
         return;
@@ -472,7 +510,8 @@ async function updateHistoryRecordDate(worksheetUsedId, worksheetDate, input) {
         const result = await worksheetApi.updateEntryDate({
             enrollmentId: context.enrollment.enrollmentId,
             worksheetUsedId: recordId,
-            worksheetDate
+            worksheetDate,
+            ...(row.isStockProcessed===true ? {expected:state.historyDateDrafts.get(enrollmentId)?.get(recordId)?.expected || worksheetEntrySnapshot(row)} : {})
         });
         clearHistoryDraft(enrollmentId, recordId, 'date');
         if (!isCurrent()) return;
@@ -566,6 +605,8 @@ async function updateHistoryRecordNumber(input) {
 }
 
 function bindEvents() {
+    bindWorksheetAdjustmentDialogs();
+    document.getElementById('wsAdjustmentsOpen').addEventListener('click',()=>openWorksheetAdjustments(state.context?.enrollment.enrollmentId));
     els.subjectButtons.addEventListener("click", (event) => {
         const button = event.target.closest("[data-subject]");
 
@@ -716,6 +757,8 @@ function bindEvents() {
             } else { syncHistoryDraft(input, { cancel: true }); input.focus(); }
             return;
         }
+        const cancelButton=event.target.closest('[data-cancel-history-id]');
+        if(cancelButton){void cancelProcessedHistoryRecord(cancelButton.dataset.cancelHistoryId);return;}
         const button = event.target.closest("[data-delete-history-id]");
 
         if (button) {

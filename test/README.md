@@ -437,6 +437,24 @@ restart-helper test, not necessary for this suite's application regression check
   status history, receipts and details, and reject replayed confirmations.
   Evidence: `reviews/2026-12-14/resumed-new-absent-verification.json`.
 
+- `worksheetAdjustments.ui.test.js` covers processed WS cancellation, physical
+  versus auto explanations, reason/confirmation focus, blocked split packets,
+  failed/replayed requests, late responses after student changes, processed
+  date drafts and read-only adjustment history in browser/desktop fixtures.
+  Dialog bounds are checked on PC/tablet workspaces including 125% scaling.
+  The disposable PostgreSQL suite calls
+  `support/worksheetAdjustmentDatabaseChecks.js` for real row-lock races,
+  atomic stock/audit/source rollback, duplicate return prevention, split-copy
+  boundaries, KC/Zun, date/billing boundaries and older-backup record reuse.
+  CPWS=false always returns zero; a physical packet cannot be returned while
+  false continuations remain before the next physical copy of that packet.
+  First explicit processed correction prepares only the independent audit
+  table after a verified backup, with concurrent initialization serialized.
+  Reading history, startup and updating the application never prepare it.
+  Processed date edits retain CPWS and processed flags and never touch stock;
+  worksheet-number editing remains restricted to unprocessed rows.
+  Evidence: `reviews/2026-12-17/worksheet-adjustments-verification.json`.
+
 Passing these checks does not prove an untested live KSIS change, printer,
 network outage or production deployment works. Never run live save/restore/
 restart actions without separate authorization.

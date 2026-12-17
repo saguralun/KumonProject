@@ -1,3 +1,17 @@
+.ws-adjustment-dialog { width:min(560px,calc(100vw - 32px)); max-height:calc(100dvh - 32px); margin:auto; padding:20px; border:1px solid #d8e2ee; border-radius:10px; overflow:auto; background:#fff; color:#0f172a; }
+.ws-adjustment-dialog::backdrop { background:#0f172a70; }
+.ws-adjustment-heading,.ws-adjustment-actions { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.ws-adjustment-heading h2 { margin:0; font-size:18px; }
+.ws-adjustment-actions { justify-content:flex-end; flex-wrap:wrap; margin-top:18px; }
+.ws-adjustment-effect { white-space:pre-line; padding:10px; background:#fff4db; border:1px solid #f4d48b; border-radius:7px; }
+.ws-adjustment-dialog input { width:100%; }
+.ws-adjustment-dialog .danger-button { min-height:36px; padding:0 12px; border:1px solid var(--red); border-radius:7px; background:var(--red); color:#fff; font-weight:700; }
+.ws-adjustment-dialog .danger-button:disabled { opacity:.5; }
+.ws-adjustment-log { width:min(950px,calc(100vw - 32px)); }
+.ws-adjustment-log[open] { display:flex; flex-direction:column; }
+.ws-adjustment-log .ws-adjustment-heading { flex-shrink:0; }
+.ws-adjustment-log-body { min-height:0; overflow:auto; margin-top:12px; }
+.history-return-button { white-space:normal; min-width:90px; max-width:135px; }
 :root {
   --bg: #eef1f8;
   --surface: #ffffff;

@@ -133,10 +133,22 @@ export const worksheetApi = {
         });
     },
 
+    async cancellationPreview(enrollmentId,worksheetUsedId) {
+        return requestJson(`/api/worksheet/entries/${encodeURIComponent(worksheetUsedId)}/cancel-preview?enrollmentId=${encodeURIComponent(enrollmentId)}`);
+    },
+    async cancelProcessedEntry(payload) {
+        const {worksheetUsedId,...body}=payload;
+        return requestJson(`/api/worksheet/entries/${encodeURIComponent(worksheetUsedId)}/cancel`,{method:'POST',body:JSON.stringify(body)});
+    },
+    async getAdjustments(enrollmentId) {
+        return requestJson(`/api/worksheet/enrollments/${encodeURIComponent(enrollmentId)}/adjustments`);
+    },
+
     async updateEntryDate({
         enrollmentId,
         worksheetUsedId,
-        worksheetDate
+        worksheetDate,
+        expected
     }) {
         return requestJson(
             `/api/worksheet/entries/${encodeURIComponent(worksheetUsedId)}/date`,
@@ -144,7 +156,8 @@ export const worksheetApi = {
                 method: "PATCH",
                 body: JSON.stringify({
                     enrollmentId,
-                    worksheetDate
+                    worksheetDate,
+                    ...(expected ? {expected} : {})
                 })
             }
         );

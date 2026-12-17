@@ -97,10 +97,11 @@ export function renderHistory(container, rows, monthSummary) {
                                             ลบ
                                         </button>
                                     `
-                                    : ""}
+                                    : row.isStockProcessed === true ? `<button type="button" class="history-delete-button history-return-button"
+                                        data-cancel-history-id="${escapeHtml(row.worksheetUsedId)}">${row.cpws === true ? 'ยกเลิก WS / คืนสต็อก' : 'ยกเลิก WS (auto)'}</button>` : ""}
                             </td>
                             <td>
-                                ${isUnprocessedStockRecord(row)
+                                ${typeof row.isStockProcessed === 'boolean'
                                     ? `
                                         <input
                                             type="date"

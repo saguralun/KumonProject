@@ -1,0 +1,63 @@
+{
+  "date": "2026-12-17",
+  "baseCommit": "309d3bf",
+  "request": "Cancel processed WS and return its original stock immediately, allow date correction without changing stock, prevent duplicate returns and handle split CPWS=false rows safely.",
+  "reproduction": {
+    "script": "logs/ws-adjustment-before.cjs",
+    "source": "HEAD worksheetService imported with a mocked database pool",
+    "findings": [
+      "Processed WS date corrections and deletion both reject with 409.",
+      "No processed cancellation/return function exists on the original revision."
+    ]
+  },
+  "behavior": [
+    "Return physical CPWS=true stock by exactly one original worksheet_master_id, append an actor/reason/source snapshot audit and delete the active WS in one transaction.",
+    "CPWS=false, including split continuations and Kumon Connect, returns zero stock and cannot create a stock balance.",
+    "Block a physical return while false continuations remain for that enrollment/master after its ID and before the next physical copy. ID boundaries survive date corrections and differing legacy timestamps. Review/cancel only erroneous continuation rows first; never silently delete siblings.",
+    "Enrollment and source-row locks plus atomic deletion serialize duplicate cancellations. A replay matching the archived snapshot returns alreadyCancelled with zero additional stock.",
+    "Date correction changes only date/month/year, retaining source ID, master, WS number, CPWS, created_at and processed flag. Billing summaries follow the corrected Receive Date.",
+    "A processed edit checks the complete original snapshot, rejects stale/wrong-owner requests and preserves the existing unprocessed deletion/number-edit contracts.",
+    "Browser history removes confirmed cancellations immediately, preserves failed edits for retry and ignores late responses after changing student. Read-only audit history displays previous/new dates, stock delta, actor and reason."
+  ],
+  "schemaLifecycle": {
+    "file": "database/005_worksheet_adjustment_log.sql",
+    "table": "kumon.worksheet_adjustment_log",
+    "existingTablesAltered": false,
+    "preparation": "Only the first explicit processed correction, after a verified safety backup. Advisory locking and fresh catalog reads serialize concurrent first use. An incompatible existing table is preserved and rejected.",
+    "startupUpdaterOrReadOnlyPreparation": false,
+    "oldBackupCompatibility": "No FK to deleted source rows. A restored original row can be corrected again even if a newer audit survived the older archive. Missing audit storage is checked again on explicit correction rather than cached."
+  },
+  "verification": {
+    "serviceTestsPassed": 38,
+    "browserDesktopAndRelatedUiTestsPassed": 57,
+    "disposablePostgreSqlTestsPassed": 71,
+    "uniqueTestCountIncludingParentTest": 166,
+    "finalFeatureUiRepeatPassed": 11,
+    "finalUiRepeatCoverage": "Latest controls/status text, 100 audit rows with bounded scrolling and persistent close action, plus PC/tablet dialog bounds.",
+    "failedCancelledOrSkipped": 0,
+    "databaseCoverage": [
+      "Backup failure creates no audit table or stock/source changes; two initializers create it once.",
+      "Cross-period processed physical/auto date edits leave the complete stock rows unchanged.",
+      "Two real concurrent cancellations and subsequent retries restore one packet in total.",
+      "Split physical and false rows, repeated physical copies, Main/Zun isolation and KC zero-stock behavior.",
+      "Audit or summary failure rolls back date/source/stock/audit together.",
+      "Date-versus-cancellation and pending-date-versus-stock-cut races in both lock orders.",
+      "A restored previously cancelled record can be corrected again without an old audit blocking it."
+    ]
+  },
+  "evidence": [
+    "logs/round4-ws-adjustments-service.log",
+    "logs/round4-ws-adjustments-ui.log",
+    "logs/round4-ws-adjustments-ui-final.log",
+    "logs/round4-ws-adjustments-db-final.log"
+  ],
+  "productionDataWrites": false,
+  "productionSchemaChanges": false,
+  "realPaymentPrintOrKsisSave": false,
+  "commitPushOrProductionRestart": false,
+  "limits": [
+    "The application server must load the changed code before these new endpoints are available; no live restart was requested for this task.",
+    "Returning a physical packet assumes it is being returned to available stock. Existing enrollment level/status and receipts are not automatically rolled back.",
+    "Historical split membership is inferred conservatively from enrollment/master and physical-copy ID boundaries; no new grouping column or automatic sibling cancellation is introduced."
+  ]
+}

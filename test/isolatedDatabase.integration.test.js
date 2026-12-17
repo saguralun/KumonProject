@@ -24,6 +24,7 @@ import { assertStockReceiveRetryDatabaseSafety } from './support/stockReceiveRet
 import { checkConcurrentPermissions, checkAccountSeparation } from './support/accountSeparationDatabaseChecks.js';
 import { listRoles, deleteRole } from '../services/roleService.js';
 import { checkCrossCenterRestore } from './support/restoreCrossCenterDatabaseChecks.js';
+import { checkWorksheetAdjustments } from './support/worksheetAdjustmentDatabaseChecks.js';
 
 const run = promisify(execFile);
 const enabled = process.platform === 'win32' && process.env.TEST_ISOLATED_PG === '1';
@@ -990,6 +991,7 @@ test('Transactions, migrations, concurrent payments/stock/WS and failed restore 
                 assert.equal((await database.query('SELECT COUNT(*)::int AS n FROM kumon.billing_detail WHERE enrollment_id=$1', [id])).rows[0].n, 0);
             } finally { await database.query(migration); }
         });
+        await checkWorksheetAdjustments(t, {database, student, ws});
         await checkCrossCenterRestore(t, {database, bin, root, environment, run});
         await t.test('A restore that fails during COPY rolls back its earlier drops and preserves the original rows', async () => {
             await database.query(`CREATE SCHEMA restore_probe;

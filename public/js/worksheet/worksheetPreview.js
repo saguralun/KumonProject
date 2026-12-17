@@ -695,6 +695,7 @@ function setActionButton(button, icon, text) {
 
 export function updateSecondaryActions() {
     const context = state.context;
+    els.adjustmentsOpen.disabled = !context || state.isLoadingContext;
     const latestAt = context?.completionState?.latestAtCompletion;
     els.editLastAtButton.classList.toggle('hidden', !latestAt);
     els.editLastAtButton.disabled = !latestAt || state.isLoadingContext || state.isSaving || state.isCompletingLevel || state.isCompletingZun || isHistoryEditPending();

@@ -5,6 +5,8 @@ import {
     completeWorksheetLevelWithoutAt,
     completeZunLevel,
     deleteWorksheetEntry,
+    cancelProcessedWorksheetEntry,
+    previewWorksheetCancellation,
     getEnrollmentContext,
     getHistory,
     getIncompleteWorksheetStudents,
@@ -16,10 +18,29 @@ import {
     updateWorksheetEntryDate,
     updateWorksheetEntryNumber
 } from "../services/worksheetService.js";
+import { listWorksheetAdjustments } from '../services/worksheetAdjustmentLog.js';
 
 const router = express.Router();
 
 const sendError = createSendError("Unexpected worksheet error");
+const adjustmentActor = req => {
+    const user=req.session?.user;
+    return {userId:user?.userId ?? null,name:user?.displayName || user?.username || user?.role || 'Guest',role:user?.role || 'guest'};
+};
+
+router.get('/enrollments/:enrollmentId/adjustments',async(req,res)=>{
+    try {res.set('Cache-Control','no-store').json(await listWorksheetAdjustments(req.params.enrollmentId));}
+    catch(error){sendError(res,error);}
+});
+router.get('/entries/:worksheetUsedId/cancel-preview',async(req,res)=>{
+    try {res.set('Cache-Control','no-store').json(await previewWorksheetCancellation({worksheetUsedId:req.params.worksheetUsedId,enrollmentId:req.query.enrollmentId}));}
+    catch(error){sendError(res,error);}
+});
+router.post('/entries/:worksheetUsedId/cancel',async(req,res)=>{
+    try {res.json(await cancelProcessedWorksheetEntry({worksheetUsedId:req.params.worksheetUsedId,
+        enrollmentId:req.body?.enrollmentId,expected:req.body?.expected,reason:req.body?.reason,actor:adjustmentActor(req)}));}
+    catch(error){sendError(res,error);}
+});
 
 router.get("/patterns", (req, res) => {
     res.json({
@@ -187,7 +208,9 @@ router.patch("/entries/:worksheetUsedId/date", async (req, res) => {
         const result = await updateWorksheetEntryDate({
             worksheetUsedId: req.params.worksheetUsedId,
             enrollmentId: req.body?.enrollmentId,
-            worksheetDate: req.body?.worksheetDate
+            worksheetDate: req.body?.worksheetDate,
+            expected: req.body?.expected,
+            actor: adjustmentActor(req)
         });
 
         res.json(result);

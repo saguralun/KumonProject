@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/worksheet.css?v=20261125-history-completion-help">
+  <link rel="stylesheet" href="/css/worksheet.css?v=20261217-ws-adjustments">
   <link rel="stylesheet" href="/css/app-scale.css?v=20261030-project-audit">
   <link rel="stylesheet" href="/css/app-menu.css?v=20261023-update-anytime">
   <link rel="stylesheet" href="/css/workspace-controls.css?v=20261023-page-tools">
@@ -189,6 +189,7 @@
           </div>
           <div class="history-month-summary" id="historyMonthSummary">เดือนนี้: ยังไม่มีข้อมูล</div>
           <button type="button" class="secondary-button hidden" id="editLastAtButton" disabled>แก้ AT ล่าสุด</button>
+          <button type="button" class="secondary-button" id="wsAdjustmentsOpen" disabled>ประวัติการแก้ WS</button>
           <label class="history-limit">
             แสดง
             <select id="historyLimit">
@@ -299,6 +300,21 @@
     </div>
   </dialog>
 
+  <dialog class="ws-adjustment-dialog" id="wsCancelDialog" aria-labelledby="wsCancelTitle">
+    <form method="dialog">
+      <div class="ws-adjustment-heading"><h2 id="wsCancelTitle">ยกเลิก WS / คืนสต็อก</h2>
+        <button type="button" class="icon-button" id="wsCancelClose" aria-label="ปิด">✕</button></div>
+      <p id="wsCancelDescription"></p><p id="wsCancelEffect" class="ws-adjustment-effect"></p>
+      <label>เหตุผล<input type="text" id="wsCancelReason" required maxlength="500" autocomplete="off"></label>
+      <div class="ws-adjustment-actions"><button type="submit" class="secondary-button" value="cancel" formnovalidate>ยกเลิกคำสั่ง</button>
+        <button type="submit" class="danger-button" id="wsCancelAccept" value="confirm">ยืนยัน</button></div>
+    </form>
+  </dialog>
+  <dialog class="ws-adjustment-dialog ws-adjustment-log" id="wsAdjustmentsDialog" aria-labelledby="wsAdjustmentsTitle">
+    <div class="ws-adjustment-heading"><h2 id="wsAdjustmentsTitle">ประวัติการแก้ WS</h2>
+      <button type="button" class="icon-button" id="wsAdjustmentsClose" aria-label="ปิดประวัติการแก้ WS">✕</button></div>
+    <div id="wsAdjustmentsBody" class="ws-adjustment-log-body"></div>
+  </dialog>
   <script src="/js/appDialogs.js?v=20261023-all-actions"></script>
   <script src="/js/leaveGuard.js?v=20261124-unsaved-work"></script>
   <script src="/js/authClient.js?v=20261124-unsaved-work"></script>

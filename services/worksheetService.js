@@ -2,6 +2,7 @@ import { normalizeDate, assertIsoDate } from "./dateHelpers.js";
 import pool from "../config/db.js";
 import { httpError } from "./httpError.js";
 import { formatStudentName, isCompleterLevel } from "./enrollmentHelpers.js";
+import { appendWorksheetAdjustment, prepareWorksheetAdjustmentLog } from './worksheetAdjustmentLog.js';
 
 export { normalizeDate, assertIsoDate } from "./dateHelpers.js";
 
@@ -2333,6 +2334,109 @@ export async function completeZunLevel(payload) {
     }
 }
 
+async function worksheetMutationSummary(client, enrollmentId) {
+    const raw = await getEnrollmentRow(enrollmentId, { client });
+    const enrollment = raw ? mapEnrollment(raw) : null;
+    const [completionState, worksheetProgress, worksheetPacketSummary] = enrollment
+        ? await readOnConnection(client, [() => getLevelCompletionState(enrollment, client),
+            () => getWorksheetProgress(enrollment, client), () => getWorksheetPacketSummary(enrollment, client)])
+        : [null,null,null];
+    const gradeSyncStatus = enrollment ? computeGradeSyncStatus({subjectCode:enrollment.subjectCode,
+        schoolGradeClass:enrollment.schoolGradeClass,currentLevelCode:enrollment.currentLevelCode,
+        progressPercent:worksheetProgress?.main?.percent}) : null;
+    return { completionState,worksheetProgress,worksheetPacketSummary,gradeSyncStatus };
+}
+
+function adjustmentIds(enrollmentId, worksheetUsedId) {
+    const owner=Number(enrollmentId), id=Number(worksheetUsedId);
+    if (![owner,id].every(value=>Number.isSafeInteger(value)&&value>0&&value<=2147483647)) throw httpError(400,'ข้อมูลรายการ WS ไม่ถูกต้อง');
+    return {owner,id};
+}
+function worksheetExpected(row) {
+    return {worksheetMasterId:Number(row.worksheet_master_id),actualWorksheetNo:Number(row.actual_worksheet_no),
+        worksheetDate:normalizeDate(row.worksheet_date),cpws:row.cpws,isStockProcessed:row.is_stock_processed,
+        createdAt:row.created_at ? new Date(row.created_at).toISOString() : null};
+}
+function checkWorksheetExpected(row, expected) {
+    const current=worksheetExpected(row);
+    if (!expected || Object.keys(current).some(key=>String(current[key] ?? '')!==String(expected[key] ?? ''))) {
+        throw httpError(409,'รายการ WS เปลี่ยนหลังเปิด กรุณาโหลดประวัติแล้วตรวจรายการใหม่');
+    }
+}
+async function worksheetForAdjustment(client, owner, id, lock = false) {
+    const result=await client.query(`SELECT wu.*,to_jsonb(wu) AS original_snapshot,wm.worksheet_no AS packet_worksheet_no,
+        wm.level_master_id,lm.level_code,lm.level_type FROM ${TABLE_SCHEMA}.worksheet_used wu
+        JOIN ${TABLE_SCHEMA}.worksheet_master wm ON wm.worksheet_master_id=wu.worksheet_master_id
+        JOIN ${TABLE_SCHEMA}.level_master lm ON lm.level_master_id=wm.level_master_id
+        WHERE wu.worksheet_used_id=$1 AND wu.enrollment_id=$2 ${lock?'FOR UPDATE OF wu':''}`,[id,owner]);
+    return result.rows[0];
+}
+async function remainingWorksheetContinuations(client, row) {
+    if (row.cpws !== true) return [];
+    // The first physical row owns subsequent auto rows for this packet until
+    // the next physical copy. IDs survive date corrections and older imports
+    // whose split rows were inserted with different timestamps.
+    const result=await client.query(`SELECT worksheet_used_id,actual_worksheet_no,worksheet_date,is_stock_processed
+        FROM ${TABLE_SCHEMA}.worksheet_used WHERE enrollment_id=$1 AND worksheet_master_id=$2 AND cpws=FALSE
+        AND worksheet_used_id>$3 AND worksheet_used_id<COALESCE((SELECT MIN(next.worksheet_used_id)
+            FROM ${TABLE_SCHEMA}.worksheet_used next WHERE next.enrollment_id=$1 AND next.worksheet_master_id=$2
+            AND next.cpws=TRUE AND next.worksheet_used_id>$3),2147483648)
+        ORDER BY worksheet_used_id`,[row.enrollment_id,row.worksheet_master_id,row.worksheet_used_id]);
+    return result.rows;
+}
+
+export async function previewWorksheetCancellation({enrollmentId,worksheetUsedId}) {
+    const {owner,id}=adjustmentIds(enrollmentId,worksheetUsedId);
+    const row=await worksheetForAdjustment(pool,owner,id);
+    if (!row) throw httpError(404,'ไม่พบรายการ WS หรือรายการถูกยกเลิกแล้ว');
+    if (row.is_stock_processed!==true) throw httpError(409,'รายการนี้ยังไม่ตัดสต็อก ใช้ปุ่มลบรายการได้ตามเดิม');
+    const continuations=await remainingWorksheetContinuations(pool,row);
+    return {entry:mapHistoryRow(row),expected:worksheetExpected(row),stockReturned:row.cpws===true?1:0,
+        canCancel:continuations.length===0,continuations:continuations.map(item=>({worksheetUsedId:item.worksheet_used_id,
+            actualWorksheetNo:item.actual_worksheet_no,worksheetDate:normalizeDate(item.worksheet_date)})),
+        blockedReason:continuations.length?'ชุดนี้ยังมีรายการต่อเนื่อง CPWS=false ก่อนเปิดชุดจริงรอบถัดไป กรุณาตรวจและยกเลิกเฉพาะรายการย่อยที่กรอกผิดก่อนคืนชุดจริง':''};
+}
+
+export async function cancelProcessedWorksheetEntry({enrollmentId,worksheetUsedId,expected,reason,actor}, steps = {}) {
+    const {owner,id}=adjustmentIds(enrollmentId,worksheetUsedId);
+    const note=String(reason || '').trim();
+    if (!note || note.length>500 || !expected || expected.isStockProcessed!==true) throw httpError(400,'กรุณาระบุเหตุผลและตรวจรายการ WS ก่อนยืนยัน');
+    await (steps.prepareLog || prepareWorksheetAdjustmentLog)();
+    const client=await pool.connect();
+    try {
+        await client.query('BEGIN');
+        await lockEnrollmentRow(client,owner);
+        const row=await worksheetForAdjustment(client,owner,id,true);
+        if (!row) {
+            const previous=await client.query(`SELECT before_record FROM ${TABLE_SCHEMA}.worksheet_adjustment_log
+                WHERE worksheet_used_id=$1 AND enrollment_id=$2 AND operation='cancel' ORDER BY adjustment_id DESC LIMIT 1`,[id,owner]);
+            if (!previous.rows[0]) throw httpError(404,'ไม่พบรายการ WS ที่ต้องการยกเลิก');
+            checkWorksheetExpected(previous.rows[0].before_record,expected);
+            const response={success:true,worksheetUsedId:id,alreadyCancelled:true,stockReturned:0,...await worksheetMutationSummary(client,owner)};
+            await client.query('COMMIT');return response;
+        }
+        checkWorksheetExpected(row,expected);
+        if (row.is_stock_processed!==true) throw httpError(409,'รายการยังไม่ตัดสต็อก กรุณาโหลดประวัติใหม่');
+        if ((await remainingWorksheetContinuations(client,row)).length) {
+            throw httpError(409,'ยังมีรายการย่อย CPWS=false ของชุดนี้ กรุณาตรวจและยกเลิกรายการย่อยก่อนคืนชุดจริง');
+        }
+        const stockReturned=row.cpws===true?1:0;
+        if (stockReturned) {
+            const type=await client.query("SELECT stock_type_id FROM kumon.stock_type_master WHERE stock_type_code='WS'");
+            if (type.rows.length!==1) throw httpError(500,'ไม่พบประเภทสต็อก WS ที่ชัดเจน');
+            await client.query(`INSERT INTO ${TABLE_SCHEMA}.stock(stock_type_id,master_id,quantity) VALUES($1,$2,1)
+                ON CONFLICT(stock_type_id,master_id) DO UPDATE SET quantity=${TABLE_SCHEMA}.stock.quantity+1,updated_at=CURRENT_TIMESTAMP`,
+            [type.rows[0].stock_type_id,row.worksheet_master_id]);
+        }
+        await appendWorksheetAdjustment(client,{row,operation:'cancel',stockReturned,reason:note,actor});
+        const deleted=await client.query(`DELETE FROM ${TABLE_SCHEMA}.worksheet_used WHERE worksheet_used_id=$1 AND enrollment_id=$2 RETURNING worksheet_used_id`,[id,owner]);
+        if (deleted.rowCount!==1) throw httpError(409,'รายการเปลี่ยนระหว่างยกเลิก กรุณาโหลดประวัติใหม่');
+        const response={success:true,worksheetUsedId:id,alreadyCancelled:false,stockReturned,...await worksheetMutationSummary(client,owner)};
+        await client.query('COMMIT');return response;
+    }catch(error){await client.query('ROLLBACK');throw error;}
+    finally{client.release();}
+}
+
 export async function deleteWorksheetEntry({
     enrollmentId,
     worksheetUsedId
@@ -2464,8 +2568,10 @@ export async function updateWorksheetEntryNumber({ enrollmentId, worksheetUsedId
 export async function updateWorksheetEntryDate({
     enrollmentId,
     worksheetUsedId,
-    worksheetDate
-}) {
+    worksheetDate,
+    expected,
+    actor
+}, steps = {}) {
     const normalizedEnrollmentId = Number(enrollmentId);
     const normalizedWorksheetUsedId = Number(worksheetUsedId);
     const normalizedWorksheetDate = assertIsoDate(worksheetDate, "Worksheet date");
@@ -2479,16 +2585,14 @@ export async function updateWorksheetEntryDate({
         throw httpError(400, "Worksheet record ไม่ถูกต้อง");
     }
 
+    if (expected?.isStockProcessed===true) await (steps.prepareLog || prepareWorksheetAdjustmentLog)();
     const client = await pool.connect();
 
     try {
         await client.query("BEGIN");
 
         const result = await client.query(`
-            SELECT
-                worksheet_used_id,
-                enrollment_id,
-                is_stock_processed
+            SELECT *,to_jsonb(worksheet_used) AS original_snapshot
             FROM ${TABLE_SCHEMA}.worksheet_used
             WHERE worksheet_used_id = $1
             FOR UPDATE
@@ -2499,9 +2603,7 @@ export async function updateWorksheetEntryDate({
             throw httpError(404, "ไม่พบ worksheet record ของ enrollment นี้");
         }
 
-        if (row.is_stock_processed) {
-            throw httpError(409, "แก้วันที่ไม่ได้ เพราะ record นี้ตัด stock แล้ว");
-        }
+        if (expected || row.is_stock_processed===true) checkWorksheetExpected(row,expected);
 
         const updatedResult = await client.query(`
             WITH inserted AS (
@@ -2512,7 +2614,6 @@ export async function updateWorksheetEntryDate({
                     worksheet_year = $5
                 WHERE worksheet_used_id = $1
                   AND enrollment_id = $2
-                  AND is_stock_processed = FALSE
                 RETURNING *
             )
             ${buildReturningQuery()}
@@ -2523,6 +2624,12 @@ export async function updateWorksheetEntryDate({
             month,
             year
         ]);
+        if (updatedResult.rows.length!==1) throw httpError(409,'รายการเปลี่ยนระหว่างแก้วันที่ กรุณาโหลดประวัติใหม่');
+        if (row.is_stock_processed===true) {
+            const after=await client.query(`SELECT to_jsonb(wu) AS snapshot FROM ${TABLE_SCHEMA}.worksheet_used wu WHERE worksheet_used_id=$1`,[normalizedWorksheetUsedId]);
+            await appendWorksheetAdjustment(client,{row:{...row,level_code:updatedResult.rows[0].level_code,packet_worksheet_no:updatedResult.rows[0].packet_worksheet_no},
+                after:after.rows[0].snapshot,operation:'date',stockReturned:0,reason:'แก้วันที่ WS',actor});
+        }
 
         const rawEnrollment = await getEnrollmentRow(normalizedEnrollmentId, { client });
         const refreshedEnrollment = rawEnrollment ? mapEnrollment(rawEnrollment) : null;
