@@ -735,7 +735,7 @@ export function updateSecondaryActions() {
         : state.isCompletingLevel || state.isCompletingZun ? 'กำลังบันทึกผลจบระดับ กรุณารอผล'
         : isHistoryEditPending() ? 'กำลังแก้ประวัติ WS กรุณารอผล' : '';
     els.completeWsLevel.disabled = !canUseMainCompleteButton || Boolean(busy);
-    els.completeWsLevel.classList.toggle("hidden", state.progressKind !== 'main');
+    els.completeWsLevel.classList.toggle("hidden", state.progressKind !== 'main' || els.completeWsLevel.disabled);
     const canUseZunButton = Boolean(
         state.progressKind === "zun"
         && context.completionState?.zunCompletion?.canComplete
@@ -750,14 +750,10 @@ export function updateSecondaryActions() {
     setActionButton(els.completeWsLevel, help.mainLabel === 'จบ Level' ? '🎯' : '📝', help.mainLabel);
     els.completionHint.textContent = help.message;
     els.completeWsLevel.title = els.completeZunLevel.title = help.message;
-    // A disabled circular action must not cover the level/worksheet values.
-    // Move the existing button below the ring; a ready action retains its
-    // original position, listeners and keyboard behavior.
-    for (const button of [els.completeWsLevel, els.completeZunLevel]) {
-        const target = button.disabled ? els.completionActions : els.worksheetProgressLevel.parentElement;
-        if (button.parentElement !== target) target.append(button);
-        button.classList.toggle('completion-action-blocked', button.disabled);
-    }
+    els.worksheetProgressRing.title = help.message;
+    const zunTarget = els.completeZunLevel.disabled ? els.completionActions : els.worksheetProgressLevel.parentElement;
+    if (els.completeZunLevel.parentElement !== zunTarget) zunTarget.append(els.completeZunLevel);
+    els.completeZunLevel.classList.toggle('completion-action-blocked', els.completeZunLevel.disabled);
 
     const cdRequirements = currentCdRequirements();
     const cdRequirement = cdRequirements.find(item => !item.hasReceived) || cdRequirements[0] || null;

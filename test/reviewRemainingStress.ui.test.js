@@ -129,9 +129,8 @@ for (const embedded of [false, true]) {
         assert.match(await page.locator('#completionHint').innerText(), expected);
         assert.equal(await page.locator('#completeWsLevel').isEnabled(), ready);
         if (!ready) {
-          const button = await page.locator('#completeWsLevel').boundingBox(), ring = await page.locator('#worksheetProgressRing').boundingBox();
-          assert.ok(button.y >= ring.y + ring.height - 1, 'Disabled AT action must not cover the progress values');
-          assert.equal(await page.locator('#completeWsLevel').evaluate(el => getComputedStyle(el).opacity), '1');
+          assert.equal(await page.locator('#completeWsLevel').isVisible(), false);
+          assert.equal(await page.locator('#completionActions').isVisible(), false);
           if (embedded && !free) await page.screenshot({ path: 'logs/remaining-completion-blocked.png', fullPage: true });
         }
         if (ready) { await page.locator('#completeWsLevel').click(); await f.choose(false); await page.waitForFunction(() => !document.getElementById('appActionDialog')); }
@@ -144,8 +143,19 @@ for (const embedded of [false, true]) {
       assert.equal(await page.locator('#completeWsLevel').isEnabled(), true);
       for (const width of [1366, 1024]) {
         await page.setViewportSize({ width, height: 768 });
-        assert.equal(await page.locator('#completionHint').isVisible(), true);
-        assert.equal(await page.locator('#completeWsLevel').isVisible(), true);
+        assert.equal(await page.locator('#completionHint').evaluate(el => getComputedStyle(el).position), 'absolute');
+        assert.equal(await page.locator('#completeWsLevel').getAttribute('title'), await page.locator('#completionHint').textContent());
+        const positions = await page.evaluate(() => {
+          const hint = document.getElementById('completionHint'), original = hint.textContent;
+          const measure = text => {
+            hint.textContent = text;
+            return ['#worksheetProgressRing', '.worksheet-progress-card', '#receiveDate', '.history-panel']
+              .map(selector => document.querySelector(selector).getBoundingClientRect().toJSON());
+          };
+          return [measure(''), measure('พร้อมสอบ AT'), measure('ต้องมี Main ชุด 191 ในประวัติและกราฟปัจจุบันก่อนสอบ AT '.repeat(4)), measure(original)];
+        });
+        for (const position of positions.slice(1)) assert.deepEqual(position, positions[0]);
+        assert.equal(await page.locator('#worksheetProgressRing #completeWsLevel').isVisible(), true);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
         if (embedded) await page.screenshot({ path: `logs/remaining-completion-${width}.png`, fullPage: true });
       }

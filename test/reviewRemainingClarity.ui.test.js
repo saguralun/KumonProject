@@ -36,7 +36,7 @@ for (const embedded of [false, true]) {
     const f = await reviewWorksheetFixture(embedded);
     try {
       const { page } = f; await f.load();
-      assert.equal(await page.locator('#completeWsLevel').isVisible(), true);
+      assert.equal(await page.locator('#completeWsLevel').isVisible(), false);
       assert.equal(await page.locator('#completeWsLevel').isDisabled(), true);
       assert.match(await page.locator('#completionHint').innerText(), /191/);
       await page.locator('[data-progress-kind=zun]').click();

@@ -706,6 +706,7 @@ html[data-role="staff"] [data-staff-up] {
 
 .worksheet-progress-card {
   position: relative;
+  grid-template-columns: minmax(0, 1fr);
   align-content: center;
   justify-items: center;
   gap: 0;
@@ -1130,8 +1131,14 @@ html[data-role="staff"] [data-staff-up] {
   box-shadow: none;
 }
 
-.completion-hint { width: 100%; padding-top: 5px; color: #52627a; font-size: 11px; line-height: 1.5; text-align: center; }
-.completion-hint:empty { display: none; }
+.completion-hint {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .at-context-help { color: #52627a; font-size: 13px; line-height: 1.6; }
 .at-context-help:empty { display: none; }
 .save-hint { color: #52627a; font-size: 12px; line-height: 1.4; }
