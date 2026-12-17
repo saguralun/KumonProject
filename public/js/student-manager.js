@@ -1407,12 +1407,8 @@ function bindEvents() {
         const enrollment = selectedEnrollment();
         if (canCorrectEnrollmentDateStatus(enrollment?.statusGroup1Code, enrollment?.canDeleteEnrollment)) alignEnrollmentDateForHalfStatus(els.enrollmentForm);
     });
-    els.enrollmentForm.elements.currentLevelMasterId.addEventListener("change", () => {
-        refreshLevelSelects({
-            keepLevel: true,
-            keepZun: true
-        });
-    });
+    // Current Level is independent of the original Start Worksheet. Rebuilding
+    // its options here also changed the locked start packet on used enrollments.
     els.historyTabs.addEventListener("click", (event) => {
         if (studentMutationBusy || profileLoading || profileLoadFailed) return;
         const button = event.target.closest("[data-history]");

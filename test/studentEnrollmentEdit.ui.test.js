@@ -17,12 +17,15 @@ for (const embedded of [false, true]) test(`Used N/EO date and special-status co
             { id: 14, code: 'FRG', group: 2 }, { id: 15, code: 'FRGH', group: 2 }],
         levels: subjects.map(s => ({ id: s.id, subjectId: s.id, code: 'A', type: 1 })),
         worksheets: subjects.map(s => ({ id: s.id * 10, levelMasterId: s.id, worksheetNo: 1 })) };
+    rows[2].currentLevelCode = masters.levels[2].code = '6A';
+    masters.levels.push({ id: 4, subjectId: 3, code: '5A', type: 1 });
+    masters.worksheets.push({ id: 40, levelMasterId: 4, worksheetNo: 1 });
     let rejectNext = true;
     const f = await controlFixture('student-manager', async (req, res) => {
         if (req.path === '/students/masters') res.json({ success: true, masters });
         else if (req.path === '/students/search') res.json({ success: true, rows: [student] });
         else if (req.path === '/students/1') res.json({ success: true, student, enrollments: rows });
-        else if (req.method === 'PUT' && /^\/students\/1\/enrollments\/(10|20)$/.test(req.path)) {
+        else if (req.method === 'PUT' && /^\/students\/1\/enrollments\/(10|20|30)$/.test(req.path)) {
             const id = Number(req.path.split('/').at(-1)), index = rows.findIndex(row => row.enrollmentId === id);
             for (const key of ['subjectId', 'startingWorksheetMasterId', 'currentStatusGroup1Id']) assert.equal(Number(req.body[key]), rows[index][key]);
             if (rejectNext) { rejectNext = false; res.status(409).json({ success: false, error: 'Fixture correction failed' }); return true; }
@@ -78,12 +81,20 @@ for (const embedded of [false, true]) test(`Used N/EO date and special-status co
         }
         await page.locator('[data-enrollment-id="30"]').click();
         assert.equal(await form.locator('[name=currentStatusGroup2Id]').isDisabled(), true);
+        const start = form.locator('[name=startingWorksheetMasterId]');
+        assert.equal(await start.isDisabled(), true);
+        await form.locator('[name=currentLevelMasterId]').selectOption('4');
+        assert.equal(await start.inputValue(), '30');
+        await page.locator('#saveEnrollmentButton').click();
+        await page.waitForFunction(() => document.getElementById('statusLine').textContent.includes('บันทึก enrollment แล้ว') && !document.getElementById('saveEnrollmentButton').disabled);
+        assert.equal(Number(rows[2].currentLevelMasterId), 4);
+        assert.equal(Number(rows[2].startingWorksheetMasterId), 30);
         await page.locator('[data-enrollment-id="10"]').click();
         assert.equal(await form.locator('[name=currentStatusGroup2Id]').isEnabled(), true);
         rows[0].statusGroup1Code = 'C'; rows[0].currentStatusGroup1Id = 3;
         await page.reload(); await page.locator('[data-student-id="1"]').click();
         assert.equal(await form.locator('[name=currentStatusGroup2Id]').isDisabled(), true);
-        assert.equal(f.writes().length, 3); assert.deepEqual(f.errors, []);
+        assert.equal(f.writes().length, 4); assert.deepEqual(f.errors, []);
     } finally { await f.close(); }
 });
 
