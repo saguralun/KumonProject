@@ -209,8 +209,11 @@ test("Draft permits only the observed Zun read POST, never arbitrary Get paths o
 });
 
 test("Draft keeps A skipped except an explicit Report R return through a writable native ST1 selector", () => {
-    const reportAbsent = planKsisReportDraft([record({ Status1: "A", IsKc: true })], document(), period, "ME")[0];
-    assert.equal(reportAbsent.ready, false); assert.equal(reportAbsent.skipped, true);
+    const reportAbsent = record({ Status1: "A", IsKc: true });
+    assert.deepEqual(planKsisReportDraft([reportAbsent], document(), period, "ME"), []);
+    assert.deepEqual(planKsisReportDraft([reportAbsent], { ...document(), rows: [] }, period, "ALL"), []);
+    assert.deepEqual(planKsisReportDraft([reportAbsent, record()], document(), period, "ALL"),
+        planKsisReportDraft([record()], document(), period, "ALL"));
     const absent = document(); Object.assign(absent.rows[0], { fullName: 'ตัวอย่าง ทดสอบ', status: field('A', ['A', 'R']) });
     // In A, KSIS may render old worksheet values as locked text without options.
     absent.rows[0].level = { value: 'A', writable: false, options: null };
@@ -221,7 +224,7 @@ test("Draft keeps A skipped except an explicit Report R return through a writabl
         assert.equal(returning.desired.used, IsKc ? 1 : 8);
         assert.equal(groupKsisStudentBatches([returning]).length, 1);
     }
-    for (const Status1 of ['A', 'C', 'N', 'EO', 'IT']) {
+    for (const Status1 of ['C', 'N', 'EO', 'IT']) {
         const skipped = planKsisReportDraft([record({ Status1 })], absent, period, 'ME', { includeZun: false })[0];
         assert.equal(skipped.skipped, true); assert.equal(skipped.ready, false);
         assert.equal(groupKsisStudentBatches([skipped]).length, 0);
@@ -294,7 +297,8 @@ test("Intentional unfilled filter notices remain informational in successful and
     const rows = planKsisReportDraft([record(), record({ ID: 2, Subject: "EFL" }), record({ ID: 3, Subject: "TRP", Status1: "A" })], doc, period, "ALL");
     const notices = ["ME", "EFL", "TRP"].map((key) => ({ key, message: "KSIS ยังแสดงข้อความตัวกรองเดิม" }));
     const summary = summarizeKsisDraft(rows, ["ME"], "EFL", "หน้าที่อ่านกลับไม่ตรง", notices);
-    assert.deepEqual(summary.rows.map((row) => row.outcome), ["filled", "failed", "skipped"]);
+    assert.deepEqual(summary.rows.map((row) => row.outcome), ["filled", "failed"]);
+    assert.equal(summary.skipped, 0);
     assert.equal(summary.filterNotices, 1); assert.equal(summary.filled, 1);
     assert.equal(summary.rows[0].resultReason, notices[0].message);
     assert.equal(summary.rows[1].resultReason, "หน้าที่อ่านกลับไม่ตรง");

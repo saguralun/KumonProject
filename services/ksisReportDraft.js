@@ -69,9 +69,10 @@ export function planKsisReportDraft(records, document, period, subject, { includ
     if (document.hiddenDirty || document.rows.some((row) => row.dirty)) throw httpError(409, "หน้า KSIS มีข้อมูลที่แก้ค้างอยู่ กรุณาจัดการข้อมูลเดิมก่อน ไม่เขียนทับ");
     const result = [];
     const subjects = subject === "ALL" ? REPORT_SUBJECTS : [subject];
-    for (const record of subjects.flatMap((code) => records.filter((row) => row.Subject === code))) {
+    const activeRecords = records.filter(row => String(row.Status1 ?? '').trim().toUpperCase() !== 'A');
+    for (const record of subjects.flatMap((code) => activeRecords.filter((row) => row.Subject === code))) {
         const kumonId = normalizeKumonStudentId(record["รหัสคุมอง"]);
-        const matched = matchKsisReportIdentity(record, records, document.rows);
+        const matched = matchKsisReportIdentity(record, activeRecords, document.rows);
         const targets = matched.targets;
         const current = String(record.CurrentLevel || "").match(/^(.*\D)(\d+)$/);
         const desired = { level: current?.[1] || "", worksheet: current ? Number(current[2]) : null,
@@ -85,7 +86,7 @@ export function planKsisReportDraft(records, document, period, subject, { includ
                 .filter(([, used]) => Number(used) > 0).map(([level, used, worksheet]) => ({ level, used: Number(used), worksheet: Number(worksheet) })) };
         const target = targets[0];
         const returningFromAbsent = isReturnFromAbsent(target?.status.value, desired.status);
-        const skipped = record.Status1 === "A" || targets.some((row) => row.status.value === "A" && !isReturnFromAbsent(row.status.value, desired.status));
+        const skipped = targets.some((row) => row.status.value === "A" && !isReturnFromAbsent(row.status.value, desired.status));
         let reason = matched.reason || (!target ? "ไม่อยู่ในหน้า KSIS ปัจจุบัน" : !target.key ? "ไม่พบตัวระบุแถว KSIS"
                 : normalizeKsisBirthDate(record["วันเกิด"]) && normalizeKsisBirthDate(target.birthDate) !== normalizeKsisBirthDate(record["วันเกิด"]) ? "วันเกิดไม่ตรงกัน"
                     : target.status.value !== desired.status && (!target.status.options?.includes(desired.status) || !target.status.writable) ? `KSIS ไม่อนุญาต ST1 ${desired.status}`
