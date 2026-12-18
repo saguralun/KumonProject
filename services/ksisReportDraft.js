@@ -341,7 +341,15 @@ export async function fillKsisReportRows(page, rows, guard, { includeSupplementa
     const verifyMainFields = async (row) => {
         step = "ตรวจระดับ หน้า WS used และ ST1 หลังกรอก";
         const actual = (await page.evaluate(readKsisDraftDocument)).rows.find((item) => item.key === row.key);
-        const unfilledFilter = isUnchangedKsisWorksheetNotice(actual?.validationError, row.before?.validationError);
+        // Report B may flag a missing test independently of the WS fields.
+        const messages = (actual?.validationError || '').split(';').map(text => text.trim());
+        const missingTest = text => /^ST1\s*:\s*N\/EO\/IT\/T\s*[-–]\s*ไม่พบผลการทดสอบ$/i.test(text);
+        const testNotice = !includeSupplementary && ['N', 'EO', 'IT', 'T'].includes(row.desired.status)
+            && messages.some(missingTest);
+        const remaining = messages.filter(text => !missingTest(text)).join('; ');
+        const unfilledFilter = isUnchangedKsisWorksheetNotice(actual?.validationError, row.before?.validationError)
+            || (testNotice && (!remaining || isUnchangedKsisWorksheetNotice(remaining,
+                (row.before?.validationError || '').split(';').map(text => text.trim()).filter(text => !missingTest(text)).join('; '))));
         const differences = !actual ? ["ไม่พบแถวหลังกรอก"] : [
             actual.status.value !== row.desired.status ? `ST1 ต้องการ ${row.desired.status} แต่ KSIS แสดง ${actual.status.value || "ว่าง"}` : "",
             Number(actual.used.value || 0) !== row.desired.used ? `WS used ต้องการ ${row.desired.used} แต่ KSIS แสดง ${actual.used.value || "0"}` : "",
@@ -352,7 +360,8 @@ export async function fillKsisReportRows(page, rows, guard, { includeSupplementa
         if (differences.length) throw httpError(409, `${row.name} • ${row.subject}: ${differences.join("; ")} • หยุดให้ตรวจ ไม่กดบันทึก`);
         if (guard.blocked()) throw httpError(409, "KSIS พยายามส่งข้อมูลระหว่างกรอก ถูกกันไว้แล้ว ยังไม่บันทึก");
         // These existing required-WS notices remain visible in KSIS's unfilled-row filter after editing.
-        if (unfilledFilter) validationNotices.set(row.key, "KSIS ยังแสดงข้อความตัวกรองเดิม แต่ระดับ หน้า WS used และ ST1 ที่อ่านกลับตรงกับรายงาน");
+        if (testNotice) validationNotices.set(row.key, "KSIS ไม่พบผลการทดสอบ แต่ระดับ หน้า WS used และ ST1 ตรงกับรายงาน");
+        else if (unfilledFilter) validationNotices.set(row.key, "KSIS ยังแสดงข้อความตัวกรองเดิม แต่ระดับ หน้า WS used และ ST1 ที่อ่านกลับตรงกับรายงาน");
         else validationNotices.delete(row.key);
     };
     const completedKeys = [];

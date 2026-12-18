@@ -97,13 +97,20 @@ test('Visible fixed R/IT/N/EO statuses override hidden selects and allow unique 
             assert.equal(rows[0].ready, true);
             const guard = await installKsisDraftGuard(page);
             const confirmed = selectConfirmedKsisDraftRows(rows);
+            if (Status1 !== 'R') await page.evaluate(() => {
+                document.querySelector('[data-clrowid="student-me"]').cells[11].innerHTML =
+                    '<span class="reportb-grid-col-error">ST1: N/EO/IT/T - ไม่พบผลการทดสอบ</span>';
+            });
             const result = await fillKsisReportRows(page, confirmed, guard);
+            if (Status1 !== 'R') assert.match(result.notices[0].message, /ไม่พบผลการทดสอบ/);
             assert.deepEqual(result.completedKeys, ['student-me']); assert.equal(result.notices.length, 1);
             const actual = (await page.evaluate(readKsisDraftDocument)).rows[0];
             assert.equal(actual.status.value, Status1); assert.equal(actual.used.value, '8'); assert.equal(actual.worksheet.value, '90');
             assert.equal(await page.locator('body').getAttribute('data-hidden-status-changed'), null);
             assert.equal(writes, 0); assert.equal(guard.blocked(), 0);
             if (Status1 === 'EO') {
+                await page.locator('.reportb-grid-col-error').first().evaluate(el => { el.textContent += '; ข้อมูลผิด'; });
+                await assert.rejects(fillKsisReportRows(page, confirmed, guard), /ข้อมูลผิด/);
                 await page.locator('[data-clrowid="student-me"] td').nth(7).locator('input').evaluate((input) => {
                     input.value = '0';
                     input.addEventListener('change', () => { input.value = '0'; });
@@ -770,7 +777,7 @@ test("Draft UI previews before fill, requires confirmation, and locks reads unti
         assert.deepEqual(await page.locator("#ksisDraftRows [data-ksis-group=ready] .match-state").allTextContents(), Array(3).fill('กรอกและบันทึกแล้ว'));
         assert.deepEqual(await page.locator("#ksisDraftRows [data-ksis-group=skipped] .match-state").allTextContents(), ['ข้ามสถานะ A']);
         assert.match(await page.locator("#ksisDraftSource").innerText(), /1 คน \/ 3 รายวิชา/);
-        assert.match(await page.locator("#ksisDraftSource").innerText(), /ข้อความตัวกรองเดิม 1 รายวิชา/);
+        assert.match(await page.locator("#ksisDraftSource").innerText(), /ข้อความแจ้งเตือน 1 รายวิชา/);
         assert.equal(await page.locator("#ksisDraftRows .draft-result-notice").count(), 1);
         assert.equal(await page.locator("#ksisDraftRows .draft-result-notice").evaluate((element) => getComputedStyle(element).color), "rgb(100, 116, 139)");
         await page.screenshot({ path: path.join(os.tmpdir(), "kumondb-ksis-draft-summary.png"), fullPage: true });

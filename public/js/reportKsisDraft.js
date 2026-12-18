@@ -106,7 +106,7 @@ export function setupKsisDraft({ shared, open, setStatus, getPeriod, onStateChan
     try {
       result = await call("fill", approved.payload);
       pending = result.pendingDraft !== false;
-      source.textContent = `${result.stopped ? `${result.error} • ` : ""}กรอกแล้ว ${result.studentsFilled ?? result.filled} คน / ${result.filled} รายวิชา • บันทึกแล้ว ${result.studentsSaved || 0} คน / ${result.savedCount || 0} รายวิชา (${result.batchesSaved || 0} รอบ) • ข้าม A ${result.skipped || 0} รายวิชา${result.filterNotices ? ` • KSIS ยังแสดงข้อความตัวกรองเดิม ${result.filterNotices} รายวิชา` : ""} • หน้า ${result.page} • ${result.saved ? "บันทึกเฉพาะหน้านี้แล้ว" : "ยังไม่ยืนยันผลบันทึกครบทั้งหมด"}`;
+      source.textContent = `${result.stopped ? `${result.error} • ` : ""}กรอกแล้ว ${result.studentsFilled ?? result.filled} คน / ${result.filled} รายวิชา • บันทึกแล้ว ${result.studentsSaved || 0} คน / ${result.savedCount || 0} รายวิชา (${result.batchesSaved || 0} รอบ) • ข้าม A ${result.skipped || 0} รายวิชา${result.filterNotices ? ` • KSIS มีข้อความแจ้งเตือน ${result.filterNotices} รายวิชา` : ""} • หน้า ${result.page} • ${result.saved ? "บันทึกเฉพาะหน้านี้แล้ว" : "ยังไม่ยืนยันผลบันทึกครบทั้งหมด"}`;
       setStatus(result.stopped ? result.error : "กรอกและบันทึก WS ของหน้านี้แล้ว พร้อมให้ตรวจอีกครั้ง", result.stopped ? "error" : "success");
     } catch (error) {
       try { pending = (await requestJson('/api/ksis/desktop/status')).pendingDraft !== false; }
