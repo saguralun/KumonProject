@@ -174,6 +174,79 @@ test('AT subject selection uses the native filter and read endpoint only, and re
     } finally { await browser.close(); }
 });
 
+test('AT retries only the dropped field and never resends a save', { skip: process.env.TEST_BROWSER_UI !== '1', timeout: 60000 }, async () => {
+    const browser = await chromium.launch({ channel: 'chrome', headless: true, chromiumSandbox: true });
+    try {
+        for (const field of ['score', 'level', 'date', 'time', 'group', 'passed', 'persistent', 'late', 'foreign', 'locked']) {
+            const page = await browser.newPage();
+            const writes = [];
+            await page.route('**/*', route => {
+                if (route.request().method() !== 'POST') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: fixture() });
+                const payload = route.request().postDataJSON();
+                writes.push(payload);
+                return route.fulfill({ json: payload.map(row => ({ ...row, testGuid: 'saved', saveResult: 0, lockVersion: 1, error: '', errorCodeType: 0 })) });
+            });
+            await page.goto(KSIS_AT_URL);
+            await page.evaluate(mode => {
+                window.counts = {};
+                document.addEventListener('change', e => {
+                    const key = e.target.dataset.field;
+                    window.counts[key] = (window.counts[key] || 0) + 1;
+                    if (mode === 'locked' && key === 'time') e.target.closest('tr').querySelector('[data-field=score]').disabled = true;
+                    if (mode === 'late' && key === 'passed') e.target.closest('tr').querySelector('[data-field=score]').value = '2';
+                    if (mode === 'foreign' && key === 'score') document.querySelector('.container-header').textContent = 'changed';
+                    if (!(mode === 'persistent' && key === 'score') && !(key === mode && window.counts[key] === 1)) return;
+                    if (key === 'passed') e.target.checked = false;
+                    else if (e.target.tagName === 'SELECT') e.target.selectedIndex = 0;
+                    else e.target.value = '';
+                });
+            }, field);
+            const initial = await page.evaluate(readKsisAtDocument);
+            const row = planKsisAt([{ ...record, Time1: 9, Score1: 68 }], initial, period, 'ME')[1];
+            const guard = await installKsisAtGuard(page);
+            const result = await fillAndSaveKsisAt(page, [row], guard, initial);
+            const counts = await page.evaluate(() => window.counts);
+            if (['persistent', 'late', 'foreign', 'locked'].includes(field)) {
+                assert.equal(result.pendingDraft, true);
+                assert.equal(writes.length, 0);
+                if (field !== 'foreign') assert.match(result.message, /คะแนน/);
+                if (field === 'locked') assert.match(result.message, /ยังไม่เปิดให้กรอก/);
+                assert.equal(counts.score, field === 'persistent' ? 2 : field === 'locked' ? undefined : 1);
+            } else {
+                assert.equal(result.pendingDraft, false, field + ' ' + result.message);
+                assert.equal(writes.length, 1);
+                assert.equal(writes[0][0].testScore1, 68);
+                assert.deepEqual(counts, { level: 1, date: 1, time: 1, score: 1, group: 1, passed: 1, [field]: 2 });
+            }
+            await guard.release();
+            await page.close();
+        }
+    } finally { await browser.close(); }
+});
+
+test('AT waits can stop, time out and safely retry a stalled empty grid', { skip: process.env.TEST_BROWSER_UI !== '1', timeout: 40000 }, async () => {
+    const browser = await chromium.launch({ channel: 'chrome', headless: true, chromiumSandbox: true });
+    try {
+        const page = await browser.newPage();
+        let loads = 0;
+        await page.route('**/*', route => route.request().isNavigationRequest() ? route.fulfill({
+            contentType: 'text/html; charset=utf-8',
+            body: ++loads === 1 ? '<button disabled id="btnToolbarFilterSort"></button><div class="modal">Editing</div>'
+                : fixture() + '<button id="btnToolbarFilterSort">Filter</button>'
+        }) : route.abort());
+        await page.goto(KSIS_AT_URL);
+        const controller = new AbortController();
+        const waiting = selectKsisAtSubject(page, 'ME', period, { signal: controller.signal });
+        controller.abort(new Error('stop'));
+        await assert.rejects(waiting, /stop/);
+        await assert.rejects(selectKsisAtSubject(page, 'ME', period, { retry: true }), { statusCode: 504 });
+        assert.equal(loads, 1);
+        await page.locator('.modal').evaluate(el => el.style.display = 'none');
+        assert.equal((await selectKsisAtSubject(page, 'ME', period, { retry: true })).subjectLabel, 'Math');
+        assert.equal(loads, 2);
+    } finally { await browser.close(); }
+});
+
 test('AT workspace UI requires explicit save confirmation, confirms no-ID pupils, clears consumed previews and fits narrow panels', { skip: process.env.TEST_BROWSER_UI !== '1', timeout: 30000 }, async () => {
     const app = express(); app.use(express.static('public')); const server = app.listen(0, '127.0.0.1'); await once(server, 'listening');
     const browser = await chromium.launch({ channel: 'chrome', headless: true, chromiumSandbox: true });
@@ -186,6 +259,9 @@ test('AT workspace UI requires explicit save confirmation, confirms no-ID pupils
             let data = { success: true };
             if (pathname === '/api/auth/me') data = { user: { role: 'admin', displayName: 'UI Test' }, permissions: ['*'] };
             if (route.request().method() === 'POST') {
+                if (pathname.endsWith('/preview') && !route.request().postDataJSON().retry) {
+                    return route.fulfill({ status: 504, json: { error: 'หมดเวลารอ AT' } });
+                }
                 actions.push(pathname);
                 if (pathname.endsWith('/preview')) data = { success: true, previewId: 'test-preview', context: 'TEST Oct - 2026', page: 1, period, subject: 'ME', rows };
                 else if (pathname.endsWith('/fill')) {
@@ -198,6 +274,17 @@ test('AT workspace UI requires explicit save confirmation, confirms no-ID pupils
         await page.goto(`http://127.0.0.1:${server.address().port}/ksis.html?month=10&year=2026`);
         await page.locator('#ksisAtButton').click();
         assert.deepEqual(await page.locator('#ksisAtSubject option').allTextContents(), ['ME', 'EFL', 'TRP']);
+        await page.locator('#ksisAtPreview').click();
+        await page.getByText('ลองอ่าน AT ใหม่', { exact: true }).waitFor({ timeout: 3000 });
+        assert.equal(await page.locator('#reportMonth').isEnabled(), true);
+        assert.equal(await page.locator('#ksisAtFill').isDisabled(), true);
+        await page.route('**/api/ksis/at/preview', () => {}, { times: 1 });
+        await page.locator('#ksisAtPreview').click();
+        await page.getByRole('button', { name: 'หยุดรอ AT' }).click({ timeout: 3000 });
+        await page.locator('#ksisDraftButton').click({ timeout: 3000 });
+        assert.equal(await page.locator('#ksisDraft').isVisible(), true);
+        await page.locator('#ksisAtButton').click();
+        assert.equal(await page.locator('#ksisAtFill').isDisabled(), true);
         await page.locator('#ksisAtPreview').click(); await page.locator('[data-at-identity]').waitFor();
         assert.equal(await page.locator('#ksisAtFill').isDisabled(), true);
         await page.locator('[data-at-identity]').check(); assert.equal(await page.locator('#ksisAtFill').isDisabled(), false);

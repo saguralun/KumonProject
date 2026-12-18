@@ -13,7 +13,7 @@ export function createKsisSharedWorkspace({ applyContext, setStatus }) {
     if (fetching) return;
     fetching = true;
     try {
-      const data = await requestJson(`/api/ksis/workspace?after=${force ? -1 : revision}&instance=${encodeURIComponent(instance)}`);
+      const data = await requestJson(`/api/ksis/workspace?after=${force ? -1 : revision}&instance=${encodeURIComponent(instance)}`, { signal: AbortSignal.timeout(8000) });
       if (!Number.isInteger(data.revision) || !data.instanceId) return;
       ready = true;
       if (data.unchanged) {

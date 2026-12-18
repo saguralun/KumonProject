@@ -16,9 +16,9 @@ const hash = (value) => createHash('sha256').update(JSON.stringify(value)).diges
 const number = (value) => value == null || String(value).trim() === '' ? NaN : Number(String(value).replaceAll(',', ''));
 const code = (value) => String(value ?? '').replace(/^string:/, '');
 const subjectNames = { ME: 'Math', EFL: 'English EFL', TRP: 'Thai Reading' };
-async function boundedResult(promise) {
+async function boundedResult(promise, timeout = 20000) {
     let timer;
-    try { return await Promise.race([promise, new Promise((resolve) => { timer = setTimeout(() => resolve(false), 20000); })]); }
+    try { return await Promise.race([promise, new Promise((resolve) => { timer = setTimeout(() => resolve(false), timeout); })]); }
     finally { clearTimeout(timer); }
 }
 
@@ -66,10 +66,17 @@ function assertDocument(document, period, subject) {
 }
 
 export const isBlankKsisAt = (test) => !test.date.value && !test.level.value && !test.time.value && !test.score.value && ['', '0'].includes(test.group.code ?? test.group.value) && !test.passed && !test.notes && !test.error;
+const atFields = {
+    level: ['ระดับ', test => test.level.value],
+    date: ['วันที่', test => normalizeKsisBirthDate(test.date.value)],
+    time: ['เวลา', test => number(test.time.value)],
+    score: ['คะแนน', test => number(test.score.value)],
+    group: ['กลุ่ม', test => number(test.group.code || test.group.value.replace(/^G\s*/, ''))],
+    passed: ['ผ่าน', test => test.passed]
+};
+const mismatch = (test, desired) => Object.keys(atFields).find(key => atFields[key][1](test) !== desired[key]);
 export function sameKsisAt(test, desired) {
-    return normalizeKsisBirthDate(test.date.value) === desired.date && test.level.value === desired.level
-        && number(test.time.value) === desired.time && number(test.score.value) === desired.score
-        && number(test.group.code || test.group.value.replace(/^G\s*/, '')) === desired.group && test.passed === desired.passed;
+    return !mismatch(test, desired);
 }
 
 export function planKsisAt(records, document, period, subject) {
@@ -110,16 +117,51 @@ export function planKsisAt(records, document, period, subject) {
     return rows;
 }
 
-async function loaded(page) {
-    await page.waitForFunction(() => location.hash.includes('/login') || Boolean(document.querySelector('#btnToolbarATest') && document.querySelector('#btnToolbarFilterSort')?.disabled === false && document.querySelector('.filter-label-container .filter-label-item')?.textContent.trim()), {}, { timeout: 20000 });
+async function loaded(page, timeout = 20000) {
+    await page.waitForFunction(() => location.hash.includes('/login') || Boolean(document.querySelector('#btnToolbarATest') && document.querySelector('#btnToolbarFilterSort')?.disabled === false && document.querySelector('.filter-label-container .filter-label-item')?.textContent.trim()), {}, { timeout });
     if (page.url().includes('/login')) return null;
     if (page.url() !== KSIS_AT_URL) throw httpError(409, 'กรุณาเปิดหน้า AT ใน KSIS ก่อนเตรียมข้อมูล');
     return page.evaluate(readKsisAtDocument);
 }
 
-export async function selectKsisAtSubject(page, subject, period) {
+export async function selectKsisAtSubject(page, subject, period, { retry = false, signal } = {}) {
+    const deadline = Date.now() + 15000;
+    const remaining = () => {
+        signal?.throwIfAborted();
+        const ms = deadline - Date.now();
+        if (ms <= 0) throw httpError(504, 'หมดเวลารอหน้า AT 15 วินาที กรุณาลองใหม่');
+        return ms;
+    };
+    try {
+        if (retry && page.url() === KSIS_AT_URL) {
+            const stalled = await page.evaluate(() => {
+                const filter = document.querySelector('#btnToolbarFilterSort');
+                return filter?.disabled === true && !document.querySelector('table.vk-grid-content-student,table.vk-grid-content-subject')
+                    && ![...document.querySelectorAll('.modal,[data-ng-show*="isDirty"]')].some(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+            });
+            if (stalled) await page.reload({waitUntil:'domcontentloaded',timeout:remaining()});
+        }
+        const wait = async promise => {
+            if (!signal) return promise;
+            let cancel;
+            const stopped = new Promise((_, reject) => {
+                cancel = () => reject(signal.reason);
+                if (signal.aborted) cancel();
+                else signal.addEventListener('abort', cancel, { once: true });
+            });
+            try { return await Promise.race([promise, stopped]); }
+            finally { signal.removeEventListener('abort', cancel); }
+        };
+        return await readAtSubject(page, subject, period, remaining, wait);
+    } catch (error) {
+        if (error.name === 'TimeoutError') throw httpError(504, 'หน้า AT ยังโหลดไม่เสร็จภายใน 15 วินาที กรุณาลองใหม่');
+        throw error;
+    }
+}
+
+async function readAtSubject(page, subject, period, remaining, wait) {
     if (!Object.hasOwn(subjectNames, subject)) throw httpError(400, 'กรุณาเลือก AT ทีละวิชา');
-    const document = await loaded(page);
+    const document = await wait(loaded(page, remaining()));
     if (!document) return null;
     const current = ksisContextPeriod(document.context);
     if (!current || current.month !== Number(period.month) || current.year !== Number(period.year)) throw httpError(409, 'เดือน/ปีใน KSIS ไม่ตรงกับ Report');
@@ -133,26 +175,31 @@ export async function selectKsisAtSubject(page, subject, period) {
     };
     await page.route('**/*', route);
     try {
-        await page.locator('#btnToolbarFilterSort').click({ timeout: 8000 });
+        await page.locator('#btnToolbarFilterSort').click({ timeout: remaining() });
         const modal = page.locator('.modal:visible').filter({ has: page.locator('#filterSubject') });
-        await modal.locator('#filterSubject').selectOption({ label: subjectNames[subject] }, { timeout: 8000 });
-        const response = page.waitForResponse((item) => item.url() === READ_URL && item.request().method() === 'POST', { timeout: 20000 }).catch(() => null);
-        await modal.locator('button[ng-click="vm.ok()"],button[data-ng-click="vm.ok()"]').click({ timeout: 8000 });
-        const refreshed = await response;
-        if (!refreshed?.ok() || !await boundedResult(refreshed.finished().then((failure) => !failure)) || blocked) throw httpError(409, 'KSIS ยังไม่ยืนยันการอ่าน AT ของวิชาที่เลือก ไม่เริ่มกรอก');
-        const next = await loaded(page);
+        await modal.locator('#filterSubject').selectOption({ label: subjectNames[subject] }, { timeout: remaining() });
+        const response = page.waitForResponse((item) => item.url() === READ_URL && item.request().method() === 'POST', { timeout: remaining() }).catch(() => null);
+        await modal.locator('button[ng-click="vm.ok()"],button[data-ng-click="vm.ok()"]').click({ timeout: remaining() });
+        const refreshed = await wait(response);
+        if (!refreshed) throw httpError(504, 'หมดเวลารอข้อมูลวิชา AT กรุณาลองใหม่');
+        if (!refreshed.ok() || blocked) throw httpError(409, 'KSIS ยังไม่ยืนยันการอ่าน AT ของวิชาที่เลือก ไม่เริ่มกรอก');
+        const finished = await wait(boundedResult(refreshed.finished().then(failure => !failure), remaining()));
+        if (!finished) throw httpError(504, 'โหลดข้อมูลวิชา AT ไม่สำเร็จ กรุณาลองใหม่');
+        const next = await wait(loaded(page, remaining()));
         if (!next || next.context !== document.context || blocked) throw httpError(409, 'เดือนหรือศูนย์ KSIS เปลี่ยนระหว่างเลือกวิชา');
         assertDocument(next, period, subject);
         return next;
     } finally { await page.unroute('**/*', route); }
 }
 
-export async function previewKsisAt({ userId, month, year, subject }) {
+export async function previewKsisAt({ userId, month, year, subject, retry, signal }) {
     if (!Object.hasOwn(subjectNames, subject)) throw httpError(400, 'กรุณาเลือก AT ทีละวิชา');
     const records = await buildMonthlyReport({ month, year });
+    signal?.throwIfAborted();
     return withKsisPage({ sourceUrl: KSIS_AT_URL, userId }, async (page) => {
         const period = { month: Number(month), year: Number(year) };
-        const document = await selectKsisAtSubject(page, subject, period);
+        const document = await selectKsisAtSubject(page, subject, period, { retry, signal });
+        signal?.throwIfAborted();
         if (!document) return { requiresLogin: true };
         const rows = planKsisAt(records, document, period, subject);
         for (const [id, item] of previews) if (item.userId === Number(userId) || item.expires < Date.now()) previews.delete(id);
@@ -245,7 +292,7 @@ export async function installKsisAtGuard(page) {
 
 export async function fillAndSaveKsisAt(page, rows, guard, initial) {
     const saved = [];
-    let active;
+    let active, stage;
     const snapshot = async () => {
         if (page.url() !== KSIS_AT_URL) throw httpError(409, 'หน้า KSIS เปลี่ยน หยุดการกรอก AT');
         const document = await page.evaluate(readKsisAtDocument);
@@ -256,6 +303,7 @@ export async function fillAndSaveKsisAt(page, rows, guard, initial) {
     try {
         for (const row of rows) {
             active = row;
+            stage = 'เลือกแถว AT';
             let document = await snapshot();
             const student = document.students.find((item) => item.studentKey === row.studentKey);
             if (!student || student.key !== row.key || student.fullName !== row.targetName || student.birthDate !== row.targetBirthDate) throw httpError(409, 'ข้อมูลนักเรียนเปลี่ยนหลัง Preview');
@@ -273,21 +321,62 @@ export async function fillAndSaveKsisAt(page, rows, guard, initial) {
             await target.locator('td').nth(1).click({ timeout: 8000 });
             const level = blank.level.options.filter((option) => option.label === row.desired.level);
             const group = blank.group.options.filter((option) => code(option.value) === String(row.desired.group) || [String(row.desired.group), `G${row.desired.group}`].includes(option.label));
-            if (level.length !== 1 || group.length !== 1) throw httpError(409, 'ระดับหรือ Group ใน KSIS ไม่ตรงหรือมีหลายตัวเลือก');
-            await target.locator('td').nth(3).locator('select:visible').selectOption({ value: level[0].value }, { timeout: 8000 });
-            const date = target.locator('td').nth(2).locator('input:visible');
-            await date.fill(row.desired.date.split('-').reverse().join('/'), { timeout: 8000 }); await date.press('Tab');
-            for (const [column, value] of [[4, row.desired.time], [6, row.desired.score]]) {
-                const input = target.locator('td').nth(column).locator('input:visible');
-                await input.click({ timeout: 8000 }); await input.fill(String(value), { timeout: 8000 }); await input.press('Tab');
+            if (level.length !== 1 || group.length !== 1) throw httpError(409, `${row.name}: ช่อง${level.length !== 1 ? 'ระดับ' : 'กลุ่ม'}ใน KSIS ไม่ตรงหรือมีหลายตัวเลือก`);
+            const current = async () => {
+                document = await snapshot();
+                const owner = document.students.find(item => item.studentKey === row.studentKey);
+                const test = owner?.tests.find(item => item.key === blank.key);
+                if (!test || owner.fullName !== row.targetName || owner.birthDate !== row.targetBirthDate
+                    || owner.kumonId !== student.kumonId || test.subject !== blank.subject || test.notes
+                    || document.students.some(item => item.tests.some(t => t.dirty && t.key !== blank.key))) {
+                    throw httpError(409, 'แถว AT เปลี่ยนหรือมีข้อมูลอื่นแก้ค้าง ไม่กดบันทึก');
+                }
+                return test;
+            };
+            const options = { timeout: 3000 };
+            const cell = index => target.locator('td').nth(index);
+            const fill = async (index, value) => {
+                const input = cell(index).locator('input:visible');
+                await input.fill(String(value), options);
+                await input.press('Tab', options);
+            };
+            const actions = {
+                level: () => cell(3).locator('select:visible').selectOption({ value: level[0].value }, options),
+                date: () => fill(2, row.desired.date.split('-').reverse().join('/')),
+                time: () => fill(4, row.desired.time),
+                score: () => fill(6, row.desired.score),
+                group: () => cell(8).locator('select:visible').selectOption({ value: group[0].value }, options),
+                passed: () => cell(9).locator('input[type=checkbox]').check(options)
+            };
+            for (const [key, write] of Object.entries(actions)) {
+                const [label, read] = atFields[key];
+                stage = 'ช่อง' + label;
+                for (let attempt = 0; ; attempt++) {
+                    if (attempt) await new Promise(resolve => setTimeout(resolve, 150));
+                    const test = await current();
+                    if (read(test) === row.desired[key]) break;
+                    const empty = key === 'passed' ? !test.passed : key === 'group'
+                        ? ['', '0'].includes(test.group.code ?? test.group.value) : !test[key].value;
+                    if (!empty || attempt === 2) {
+                        const reason = !empty ? 'มีค่าไม่ตรงกับ Report จึงไม่เขียนทับ'
+                            : test[key]?.writable === false ? 'ยังไม่เปิดให้กรอกหลังลอง 2 ครั้ง' : 'ยังว่างหลังลอง 2 ครั้ง';
+                        throw httpError(409, `${row.name}: ช่อง${label}${reason} ไม่กดบันทึก`);
+                    }
+                    try { await write(); }
+                    catch (error) {
+                        if (error.statusCode || page.isClosed()) throw error;
+                        // A re-render can detach a control after accepting its value. Read back first.
+                    }
+                }
             }
-            await target.locator('td').nth(8).locator('select:visible').selectOption({ value: group[0].value }, { timeout: 8000 });
-            await target.locator('td').nth(9).locator('input[type=checkbox]').check({ timeout: 8000 });
-            document = await snapshot();
-            const actual = document.students.flatMap((item) => item.tests).find((test) => test.key === blank.key);
-            if (!actual || !sameKsisAt(actual, row.desired) || actual.error || !actual.dirty
+            stage = 'ตรวจค่าก่อนบันทึก';
+            const actual = await current();
+            const wrong = mismatch(actual, row.desired);
+            if (wrong) throw httpError(409, `${row.name}: ช่อง${atFields[wrong][0]}เปลี่ยนก่อนบันทึก ไม่กดบันทึก`);
+            if (actual.error || !actual.dirty
                 || document.students.flatMap((item) => item.tests).filter((test) => test.dirty).length !== 1) throw httpError(409, 'อ่านค่า AT กลับแล้วไม่ตรงกับ Report หรือมีแถวอื่นแก้ค้างอยู่ ไม่กดบันทึก');
             // AT's timer skips the selected row. Save that one verified row before moving to another.
+            stage = 'บันทึกและตรวจผล AT';
             guard.arm({ key: blank.key, desired: row.desired, levelCode: code(level[0].value), groupCode: code(group[0].value), context: initial.context, page: initial.page, subjectLabel: initial.subjectLabel });
             const response = page.waitForResponse((item) => item.url() === SAVE_URL && item.request().method() === 'POST', { timeout: 20000 }).catch(() => null);
             await page.locator('#btnToolbarSave').click({ timeout: 8000 });
@@ -302,7 +391,7 @@ export async function fillAndSaveKsisAt(page, rows, guard, initial) {
         }
         return { saved, pendingDraft: false, message: `บันทึก AT ${saved.length} ผลสอบแล้ว • เฉพาะหน้าปัจจุบัน` };
     } catch (error) {
-        return { saved, pendingDraft: true, failedId: active?.id, message: error.statusCode ? error.message : `${active?.name || ''}: กรอก AT ไม่ครบ หยุดให้ตรวจข้อมูลค้างก่อนลองใหม่` };
+        return { saved, pendingDraft: true, failedId: active?.id, message: error.statusCode ? error.message : `${active?.name || ''}: ติดที่${stage} หยุดให้ตรวจข้อมูลค้างก่อนลองใหม่` };
     }
 }
 
@@ -325,7 +414,11 @@ export async function applyKsisAt({ userId, previewId, confirmedIdentityMatches,
         session.atAttempt.failedId = result.failedId;
         if (result.pendingDraft) await guard.handoff();
         else { await guard.release(); session.pendingDraft = false; session.draftGuard = null; session.pendingAt = false; }
-        return { ...result, rows: preview.rows.map((row) => ({ ...row, outcome: result.saved.includes(row.id) ? 'saved' : row.id === result.failedId ? 'review' : row.outcome })), page: document.page };
+        const results = preview.rows.map(row => {
+            if (row.id === result.failedId) return { ...row, outcome: 'review', reason: result.message };
+            return result.saved.includes(row.id) ? { ...row, outcome: 'saved' } : row;
+        });
+        return { ...result, rows: results, page: document.page };
     });
 }
 

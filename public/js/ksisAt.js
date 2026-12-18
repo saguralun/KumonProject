@@ -10,7 +10,7 @@ export function setupKsisAt({ shared, open, getPeriod, setStatus, onStateChange 
   let confirmation = null;
   const confirmed = new Set();
   const text = (value) => escapeHtml(String(value ?? ''));
-  const call = (action, data = {}) => requestJson(`/api/ksis/at/${action}`, { method: 'POST', body: JSON.stringify(data) }).finally(() => { void shared?.refresh(true); });
+  const call = (action, data = {}, signal) => requestJson(`/api/ksis/at/${action}`, { method: 'POST', body: JSON.stringify(data), signal }).finally(() => { void shared?.refresh(true); });
   const eligible = () => (preview?.rows || []).filter((row) => row.outcome === 'ready' && (!row.requiresIdentityConfirmation || confirmed.has(row.id)));
   const confirmationScope = () => JSON.stringify([preview?.previewId, preview?.period, preview?.subject, preview?.page,
     eligible().map(row => [row.id, row.desired]), [...confirmed].sort()]);
@@ -85,18 +85,39 @@ export function setupKsisAt({ shared, open, getPeriod, setStatus, onStateChange 
   });
   const invalidate = () => { if (!pending) { preview = result = null; confirmed.clear(); if (dialog.open) dialog.close(); source.textContent = 'กรุณาเตรียม AT ใหม่'; render(); } };
   for (const element of [subject, get('reportMonth'), get('reportYear')]) element.addEventListener('change', invalidate);
+  const previewButton = get('ksisAtPreview'), previewLabel = previewButton.textContent;
+  let retryRead = false;
+  const stop = document.createElement('button');
+  stop.type = 'button'; stop.className = 'secondary-button hidden'; stop.textContent = 'หยุดรอ AT';
+  previewButton.after(stop);
   async function prepare(action) {
     if (busy || pending) return;
     busy = true; preview = result = inspection = null; confirmed.clear(); render();
-    source.textContent = 'กำลังอ่านหน้า AT ของ KSIS...';
+    const retry = retryRead && action === 'preview';
+    const controller = action === 'preview' ? new AbortController() : null;
+    const timer = controller && setTimeout(() => controller.abort(new Error('หมดเวลารอการเชื่อมต่อ กรุณาลองอ่าน AT ใหม่')), 45000);
+    stop.classList.toggle('hidden', !controller);
+    previewButton.classList.toggle('hidden', !!controller);
+    stop.onclick = () => controller?.abort(new Error('หยุดรอ AT แล้ว กรุณาเตรียมข้อมูลใหม่'));
+    retryRead = false;
+    previewButton.textContent = previewLabel;
+    source.textContent = action === 'preview' ? 'กำลังเตรียมข้อมูล • รอหน้า AT และเลือกวิชาไม่เกิน 15 วินาที' : 'กำลังเปิดหน้า AT...';
     try {
-      const data = await call(action, { ...getPeriod(), subject: subject.value });
+      const data = await call(action, { ...getPeriod(), subject: subject.value, ...(retry ? { retry: true } : {}) }, controller?.signal);
+      controller?.signal.throwIfAborted();
       if (action === 'open') { source.textContent = 'เปิดหน้า AT แล้ว'; return; }
       if (data.requiresLogin) { source.textContent = 'กรุณาเข้าสู่ระบบ KSIS แล้วเตรียม AT อีกครั้ง'; return; }
       preview = data; source.textContent = `${data.context} • ${data.subject} • หน้า ${data.page} • ${data.rows.length} ผลสอบใน Report`;
       setStatus('เตรียม AT แล้ว กรุณาตรวจ Preview ก่อนบันทึก');
-    } catch (error) { source.textContent = error.message; setStatus(error.message, 'error'); }
-    finally { busy = false; render(); }
+    } catch (error) {
+      retryRead = action === 'preview' && (controller.signal.aborted || [502, 504].includes(error.statusCode));
+      if (retryRead) previewButton.textContent = 'ลองอ่าน AT ใหม่';
+      source.textContent = error.message; setStatus(error.message, 'error');
+    } finally {
+      clearTimeout(timer); stop.classList.add('hidden'); stop.onclick = null;
+      previewButton.classList.remove('hidden');
+      busy = false; render();
+    }
   }
   get('ksisAtOpen').addEventListener('click', () => prepare('open'));
   get('ksisAtPreview').addEventListener('click', () => prepare('preview'));

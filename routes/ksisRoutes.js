@@ -68,7 +68,13 @@ router.post('/at/:action', async (req, res) => {
         if (req.params.action === 'open') {
             await withKsisPage({ sourceUrl: KSIS_AT_URL, userId }, async () => {});
             result = { opened: true };
-        } else if (req.params.action === 'preview') result = await run(() => previewKsisAt({ userId, month: req.body?.month, year: req.body?.year, subject: req.body?.subject }));
+        } else if (req.params.action === 'preview') {
+            const controller = new AbortController();
+            res.once('close', () => {
+                if (!res.writableEnded) controller.abort(Object.assign(new Error('หยุดรอ AT แล้ว กรุณาเตรียมข้อมูลใหม่'), { statusCode: 409 }));
+            });
+            result = await run(() => previewKsisAt({ userId, month: req.body?.month, year: req.body?.year, subject: req.body?.subject, retry: req.body?.retry === true, signal: controller.signal }));
+        }
         else if (req.params.action === 'fill') result = await run(() => applyKsisAt({ userId, previewId: req.body?.previewId, confirmedIdentityMatches: req.body?.confirmedIdentityMatches, confirmSave: req.body?.confirmSave === true }));
         else if (req.params.action === 'acknowledge') result = await run(() => acknowledgeKsisAt({ userId }));
         else if (req.params.action === 'inspect') result = await run(() => inspectKsisAt({ userId, month: req.body?.month, year: req.body?.year, subject: req.body?.subject, kumonId: req.body?.kumonId, enrollmentId: req.body?.enrollmentId }));
