@@ -35,7 +35,7 @@ for (const embedded of [false, true]) test(`MathsSolve QR is visible offline on 
             const footer = page.locator('#receiptPaper .receipt-promotion');
             assert.equal(await footer.count(), 1);
             assert.match(await footer.innerText(), /MathsSolve/);
-            assert.match(await footer.innerText(), /สแกนเพื่อทดลองใช้งาน/);
+            assert.match(await footer.innerText(), /วันนี้ลองชวนลูกคิดเลขกัน\s+โจทย์คณิต ป\.4–ป\.6 และแนวสอบเข้า ม\.1\s+สแกนแล้วลองทำด้วยกันสักข้อ/);
             const qr = footer.locator('svg');
             assert.equal(await qr.isVisible(), true);
             const bounds = await qr.boundingBox();
@@ -47,6 +47,7 @@ for (const embedded of [false, true]) test(`MathsSolve QR is visible offline on 
             assert.equal(await footer.evaluate(element => element.scrollWidth <= element.clientWidth + 1), true);
             await page.emulateMedia({ media: 'screen' });
             if (!billingId) {
+                await footer.screenshot({ path: `logs/receipt-footer-01-${embedded ? 'desktop' : 'browser'}.png` });
                 await qr.screenshot({ path: `logs/receipt-promotion-qr-${embedded ? 'desktop' : 'browser'}.png` });
                 await page.locator('#receiptPaper').screenshot({ path: `logs/receipt-promotion-preview-${embedded ? 'desktop' : 'browser'}.png` });
             }

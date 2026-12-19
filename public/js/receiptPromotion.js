@@ -4,8 +4,9 @@ import { RECEIPT_QR_URL, RECEIPT_QR_ROWS } from './receiptPromotionQr.js';
 // of the receipt's amounts, payment snapshot and stored student information.
 export const receiptPromotion = Object.freeze({
     title: 'MathsSolve',
-    description: 'แบบฝึกคณิตศาสตร์สำหรับเด็ก',
-    invitation: 'สแกนเพื่อทดลองใช้งาน',
+    headline: 'วันนี้ลองชวนลูกคิดเลขกัน',
+    description: 'โจทย์คณิต ป.4–ป.6 และแนวสอบเข้า ม.1',
+    invitation: 'สแกนแล้วลองทำด้วยกันสักข้อ',
     url: RECEIPT_QR_URL
 });
 
@@ -29,7 +30,8 @@ function qrSvg() {
 export const receiptPromotionMarkup = `
     <div class="receipt-promotion receipt-center">
         <strong>${receiptPromotion.title}</strong>
+        <div><strong>${receiptPromotion.headline}</strong></div>
         <div>${receiptPromotion.description}</div>
         ${qrSvg()}
-        <div>${receiptPromotion.invitation}</div>
+        <div><b>${receiptPromotion.invitation}</b></div>
     </div>`;

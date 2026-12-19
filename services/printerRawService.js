@@ -295,10 +295,11 @@ export function buildReceiptPayload(receipt) {
         escposDashLine(),
         renderLinesToBitmap([
             { text: receiptPromotion.title, fontSize: 28, bold: true, align: 'center' },
+            { text: receiptPromotion.headline, fontSize: 28, bold: true, align: 'center' },
             { text: receiptPromotion.description, fontSize: 24, align: 'center' }
         ]),
         buildReceiptPromotionRaster(),
-        renderLinesToBitmap([{ text: receiptPromotion.invitation, fontSize: 24, align: 'center' }]),
+        renderLinesToBitmap([{ text: receiptPromotion.invitation, fontSize: 24, bold: true, align: 'center' }]),
         escposFeed(4),
         escposCut()
     ]);
