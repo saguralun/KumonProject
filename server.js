@@ -12,6 +12,7 @@ import paymentRoutes from "./routes/paymentRoutes.js";
 import stockReceiveRoutes from "./routes/stockReceiveRoutes.js";
 import stockCutRoutes from "./routes/stockCutRoutes.js";
 import stockSummaryRoutes from "./routes/stockSummaryRoutes.js";
+import { registerStocktake } from "./routes/stocktake.js";
 import exportRoutes from "./routes/exportRoutes.js";
 import progressChartRoutes from "./routes/progressChartRoutes.js";
 import reportRoutes from "./routes/reportRoutes.js";
@@ -177,6 +178,7 @@ app.use("/api/payment", requirePermission("page:payment"), paymentRoutes);
 app.use("/api/stock-receive", requirePermission("page:stock-receive"), stockReceiveRoutes);
 app.use("/api/stock-cut", requirePermission("page:stock-cut"), stockCutRoutes);
 app.use("/api/stock-summary", requirePermission("page:stock"), stockSummaryRoutes);
+registerStocktake(app, pool, PUBLIC_DIR);
 // A pure formatter (client-supplied rows -> .xlsx bytes), not a data
 // source — every endpoint here just re-shapes whatever the browser
 // already legitimately fetched from its own page-gated endpoint (Forecast/

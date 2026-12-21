@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>อัปเดตสต็อก WS | KumonDB</title>
+<link rel="stylesheet" href="/css/stock.css">
+<style>
+body {overflow:auto;height:auto}
+main {max-width:1150px;margin:auto;padding:20px}
+h1 {font-size:24px;margin:16px 0}
+a {color:var(--blue)}
+form,section {display:flex;flex-wrap:wrap;gap:14px;align-items:end;margin-bottom:14px}
+form {padding:16px;background:white;border:1px solid var(--line);border-radius:8px}
+label {display:grid;gap:5px;max-width:100%}
+input,select,button {font:inherit;max-width:100%;min-width:0;padding:7px;border:1px solid #bccbdb;border-radius:6px;background:white}
+button {background:#155cca;color:white;padding:8px 18px;cursor:pointer}
+button:disabled {opacity:.5;cursor:default}
+#message {color:#95440a;font-weight:bold}
+#summary {line-height:1.8}
+#stockConfirm {width:min(500px,85vw);padding:24px;border:0;border-radius:14px;color:#152e40;box-shadow:0 12px 48px #13294633}
+#stockConfirm::backdrop {background:#14283b80}
+#stockConfirm h2 {margin:0;font-size:21px}
+#stockConfirm p {line-height:1.75}
+#confirmSummary {background:#eef5ff;padding:12px;border-radius:8px}
+#stockConfirm section {justify-content:flex-end;margin:20px 0 0}
+#cancelSave {background:white;color:#254260}
+#message {position:sticky;top:0;z-index:3;background:white}
+#message:not(:empty) {padding:10px;border-radius:6px}
+[hidden]{display:none}
+.grid {overflow:auto;max-height:58vh}
+table {background:white;width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th {text-align:right;padding:8px 14px;border-bottom:1px solid #dfe6ee;white-space:nowrap}
+th {position:sticky;top:0;background:#e5edf8}
+td:first-child,th:first-child{text-align:left}
+tr:hover {background:#f2f8ff}
+</style>
+</head>
+<body>
+<main>
+<a href="/stock.html">กลับไป Stock Summary</a>
+<h1>อัปเดตสต็อกแบบฝึกหัด WS</h1>
+<form id="controls">
+<label>รอบตัดสต็อก<select id="period"><option value="06">กลางปี 21 มิ.ย.</option><option value="12">สิ้นปี 21 ธ.ค.</option></select></label>
+<label>ปี ค.ศ.<input id="year" type="number" min="2000" max="2099" required></label>
+<label>ไฟล์ตรวจนับ MT / ELE / TT / PST<input type="file" id="files" accept=".xlsx" multiple required></label>
+<button>ตรวจสอบยอด</button>
+</form>
+<p id="message" role="status"></p>
+<div id="preview" hidden>
+<p id="summary"></p>
+<section>
+<select id="subject" aria-label="วิชา"></select>
+<label style="display:flex"><input id="diff" type="checkbox" checked>เฉพาะยอดที่เปลี่ยน</label>
+<button id="save" style="margin-left:auto">ยืนยันปรับยอด</button>
+</section>
+<div class="grid"><table>
+<thead><tr><th>ไฟล์ / วิชา</th><th>ระดับ</th><th>ชุด</th><th>นับครั้งก่อน</th><th>นับใหม่</th><th>หักตัดล่วงหน้า</th><th>คงเหลือปัจจุบัน</th><th>หลังปรับ</th><th>ผลต่าง</th></tr></thead>
+<tbody id="rows"></tbody></table></div>
+</div>
+</main>
+<script src="/js/httpUtil.js"></script>
+<dialog id="stockConfirm" aria-labelledby="confirmTitle">
+<h2 id="confirmTitle">ยืนยันปรับยอดสต็อก WS</h2>
+<p id="confirmPeriod"></p>
+<p id="confirmSummary"></p>
+<p>ยอดนับต้องรวมชุดที่ตัดล่วงหน้า ระบบหักให้แล้ว ไม่ต้องตัดซ้ำ ชุดที่เคยนับในรอบนี้จะปรับเฉพาะผลต่าง</p>
+<section><button type="button" id="cancelSave" autofocus>ยกเลิก</button>
+<button type="button" id="acceptSave">ยืนยันและบันทึกยอด</button></section>
+</dialog>
+<script src="/js/stocktake.js?v=4"></script>
+</body></html>
