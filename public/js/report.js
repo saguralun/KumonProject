@@ -6,6 +6,7 @@ const els = {
   generateButton: document.getElementById("generateButton"),
   exportButton: document.getElementById("exportButton"),
   exportEventSummaryButton: document.getElementById("exportEventSummaryButton"),
+  exportParentMeetingButton: document.getElementById("exportParentMeetingButton"),
   levelSummaryButton: document.getElementById("levelSummaryButton"),
   exportLevelSummaryButton: document.getElementById("exportLevelSummaryButton"),
   levelSummary: document.getElementById("levelSummary"),
@@ -48,6 +49,7 @@ const state = {
   subject: "ME",
   page: 1,
   period: null,
+  periodTouched: false,
   reportRequest: 0,
   view: "report"
 };
@@ -324,6 +326,61 @@ async function exportEventSummary() {
   }
 }
 
+async function exportParentMeeting() {
+  const month = Number(els.reportMonth.value);
+  const year = Number(els.reportYear.value);
+
+  els.exportParentMeetingButton.disabled = true;
+  setStatus("กำลังสร้างไฟล์สรุปประชุมผู้ปกครอง...");
+
+  try {
+    const response = await fetch(`/api/report/parent-meeting-export?month=${month}&year=${year}`);
+
+    if (!response.ok) {
+      const errorBody = await response.json().catch(() => ({}));
+      throw new Error(errorBody.error || "Export ไม่สำเร็จ");
+    }
+
+    const blob = await response.blob();
+    const disposition = response.headers.get("Content-Disposition") || "";
+    const match = disposition.match(/filename="([^"]+)"/);
+    const filename = match ? match[1] : `kumon-parent-meeting-${year}-${String(month).padStart(2, "0")}.xlsx`;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setStatus(`Export สรุปประชุมผู้ปกครองแล้ว (${monthName(month)} ${year})`);
+  } catch (error) {
+    setStatus(error.message, "error");
+  } finally {
+    els.exportParentMeetingButton.disabled = false;
+  }
+}
+
+async function loadLatestBillingPeriod() {
+  try {
+    const data = await requestJson("/api/report/latest-period");
+    if (state.periodTouched) {
+      return;
+    }
+
+    const month = Number(data?.month);
+    const year = Number(data?.year);
+    if (Number.isInteger(month) && month >= 1 && month <= 12
+      && Number.isInteger(year) && year >= 2000 && year <= 2600) {
+      els.reportMonth.value = String(month);
+      els.reportYear.value = String(year);
+    }
+  } catch {
+    // Keep the synchronous Kumon period fallback if the lookup fails.
+  }
+}
+
 els.generateButton.addEventListener("click", generateReport);
 async function generateLevelSummary() {
   setReportView("summary");
@@ -402,6 +459,7 @@ els.levelSummaryButton.addEventListener("click", generateLevelSummary);
 els.exportLevelSummaryButton.addEventListener("click", exportLevelSummary);
 for (const input of [els.reportMonth, els.reportYear]) {
   input.addEventListener("change", () => {
+    state.periodTouched = true;
     state.reportRequest += 1;
     state.rows = [];
     state.period = null;
@@ -419,6 +477,7 @@ for (const input of [els.reportMonth, els.reportYear]) {
 }
 els.exportButton.addEventListener("click", exportCsv);
 els.exportEventSummaryButton.addEventListener("click", exportEventSummary);
+els.exportParentMeetingButton.addEventListener("click", exportParentMeeting);
 
 els.subjectTabs.addEventListener("click", (event) => {
   const button = event.target.closest("[data-subject]");
@@ -434,6 +493,7 @@ els.pageNumber.addEventListener("change", () => { state.page = Math.trunc(Number
 function init() {
   setupMonthSelect();
   setDefaultPeriod();
+  loadLatestBillingPeriod();
   renderTable();
   setReportView("report");
   new ResizeObserver(fitReportRows).observe(els.reportTableWrap);

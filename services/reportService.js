@@ -903,7 +903,7 @@ function levelPositionCte(monthParam, yearParam, extraWhere) {
 // One period's worth of CTEs: <alias>_cpws (WSCP-only pass) and
 // <alias>_any (unrestricted pass) plus the combined <alias> that prefers
 // the former per enrollment.
-function periodLevelCte(alias, monthParam, yearParam) {
+export function periodLevelCte(alias, monthParam, yearParam) {
     return `
         ${alias}_cpws AS (${levelPositionCte(monthParam, yearParam, "AND wu.cpws = TRUE")}),
         ${alias}_any AS (${levelPositionCte(monthParam, yearParam, "")}),
@@ -942,7 +942,7 @@ async function loadLevelSnapshots(enrollmentIds, prevMonth, prevYear, month, yea
     return byEnrollmentId;
 }
 
-function displayWorksheetNo(actualWorksheetNo) {
+export function displayWorksheetNo(actualWorksheetNo) {
     return actualWorksheetNo === null || actualWorksheetNo === undefined
         ? null
         : Math.min(MAIN_MAX_WORKSHEET_NO, Number(actualWorksheetNo) + PACKET_DISPLAY_OFFSET);

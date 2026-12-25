@@ -98,3 +98,112 @@ export async function buildFlatWorkbook({ sheetName, columns, rows }) {
 
     return workbook;
 }
+
+const PARENT_MEETING_THIN_BORDER = {
+    top: { style: "thin", color: { argb: "FF000000" } },
+    left: { style: "thin", color: { argb: "FF000000" } },
+    bottom: { style: "thin", color: { argb: "FF000000" } },
+    right: { style: "thin", color: { argb: "FF000000" } }
+};
+
+function styleHeaderCell(cell, argb) {
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb } };
+    cell.font = { name: "Tahoma", size: 11, bold: true, color: { argb: "FF000000" } };
+    cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+    cell.border = PARENT_MEETING_THIN_BORDER;
+}
+
+// Parent-meeting summary workbook: 2-row merged colored headers matching the
+// center's reference sheet (ME blue, EFL orange, TRP green), one row per
+// student sorted by Thai nickname -> grade.
+export async function buildParentMeetingWorkbook({ rows = [] } = {}) {
+    const ExcelJS = await loadExcel();
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = "KumonDB";
+    workbook.created = new Date();
+
+    const sheet = workbook.addWorksheet(safeSheetName("Result"));
+
+    const staticHeaders = [
+        ["A", "No."],
+        ["B", "ชื่อ"],
+        ["C", "นามสกุล"],
+        ["D", "ชื่อเล่น"],
+        ["E", "Grade"],
+        ["F", "Study"],
+        ["G", "เบอร์โทร"]
+    ];
+
+    staticHeaders.forEach(([col, label]) => {
+        sheet.mergeCells(`${col}1:${col}2`);
+        const cell = sheet.getCell(`${col}1`);
+        cell.value = label;
+        styleHeaderCell(cell, "FFBDD7EE");
+        sheet.getCell(`${col}2`).border = PARENT_MEETING_THIN_BORDER;
+    });
+
+    const subjectGroups = [
+        { label: "ME", startCol: "H", endCol: "I", argb: "FFBDD7EE" },
+        { label: "EFL", startCol: "J", endCol: "K", argb: "FFED7D31" },
+        { label: "TRP", startCol: "L", endCol: "M", argb: "FF70AD47" }
+    ];
+
+    subjectGroups.forEach(({ label, startCol, endCol, argb }) => {
+        sheet.mergeCells(`${startCol}1:${endCol}1`);
+        const topCell = sheet.getCell(`${startCol}1`);
+        topCell.value = label;
+        styleHeaderCell(topCell, argb);
+        sheet.getCell(`${endCol}1`).border = PARENT_MEETING_THIN_BORDER;
+
+        const nowCell = sheet.getCell(`${startCol}2`);
+        nowCell.value = "Now";
+        styleHeaderCell(nowCell, argb);
+
+        const resultCell = sheet.getCell(`${endCol}2`);
+        resultCell.value = "Result";
+        styleHeaderCell(resultCell, argb);
+    });
+
+    sheet.getRow(1).height = 24;
+    sheet.getRow(2).height = 22;
+
+    rows.forEach((row, index) => {
+        const excelRow = sheet.getRow(index + 3);
+        const values = [
+            row.no,
+            row.firstName ?? "",
+            row.lastName ?? "",
+            row.nickname ?? "",
+            row.grade ?? "",
+            row.study ?? "",
+            row.phone ?? "",
+            row.meNow ?? "-",
+            row.meResult ?? "-",
+            row.eflNow ?? "-",
+            row.eflResult ?? "-",
+            row.trpNow ?? "-",
+            row.trpResult ?? "-"
+        ];
+
+        values.forEach((value, colIndex) => {
+            const cell = excelRow.getCell(colIndex + 1);
+            cell.value = value;
+            cell.font = { name: "Tahoma", size: 11, color: { argb: "FF000000" } };
+            cell.alignment = { vertical: "middle", horizontal: "center" };
+            cell.border = PARENT_MEETING_THIN_BORDER;
+            if (colIndex === 6) {
+                cell.numFmt = "@";
+            }
+        });
+        excelRow.height = 21;
+    });
+
+    const widths = [6, 18, 22, 18, 9, 11, 15, 10, 10, 10, 10, 10, 10];
+    widths.forEach((width, index) => {
+        sheet.getColumn(index + 1).width = width;
+    });
+
+    sheet.views = [{ state: "frozen", xSplit: 0, ySplit: 2 }];
+
+    return workbook;
+}
