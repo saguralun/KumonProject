@@ -1,7 +1,9 @@
 import express from "express";
 import { buildFlatWorkbook, buildPivotWorkbook } from "../services/excelExportService.js";
+import { createSendError } from "./routeErrorHandler.js";
 
 const router = express.Router();
+const sendError = createSendError("Export failed");
 
 function safeFilename(filename) {
     return String(filename || "export")
@@ -9,7 +11,7 @@ function safeFilename(filename) {
         .slice(0, 80) || "export";
 }
 
-async function streamWorkbook(res, workbook, filename) {
+export async function streamWorkbook(res, workbook, filename) {
     res.setHeader(
         "Content-Type",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -21,12 +23,10 @@ async function streamWorkbook(res, workbook, filename) {
 }
 
 function handleExportError(res, error) {
-    console.error("Excel export error:");
-    console.error(error);
-
     if (!res.headersSent) {
-        res.status(500).json({ success: false, error: error.message || "Export failed" });
+        sendError(res, error);
     } else {
+        console.error(error);
         res.end();
     }
 }

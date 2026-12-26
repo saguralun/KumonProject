@@ -496,7 +496,14 @@ function init() {
   loadLatestBillingPeriod();
   renderTable();
   setReportView("report");
-  new ResizeObserver(fitReportRows).observe(els.reportTableWrap);
+  let resizeFrame = 0;
+  new ResizeObserver(() => {
+    if (resizeFrame) return;
+    resizeFrame = requestAnimationFrame(() => {
+      resizeFrame = 0;
+      fitReportRows();
+    });
+  }).observe(els.reportTableWrap);
 }
 
 init();

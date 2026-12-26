@@ -1,7 +1,7 @@
 // Export is optional at startup. Share the first load across concurrent exports;
 // a failed load must remain retryable after dependencies have been repaired.
 let excelModule;
-function loadExcel() {
+export function loadExcel() {
     if (!excelModule) {
         excelModule = import("exceljs").then(module => module.default).catch(error => {
             excelModule = undefined;
@@ -115,7 +115,7 @@ function styleHeaderCell(cell, argb) {
 
 // Parent-meeting summary workbook: 2-row merged colored headers matching the
 // center's reference sheet (ME blue, EFL orange, TRP green), one row per
-// student sorted by Thai nickname -> grade.
+// student sorted by grade -> Thai nickname.
 export async function buildParentMeetingWorkbook({ rows = [] } = {}) {
     const ExcelJS = await loadExcel();
     const workbook = new ExcelJS.Workbook();

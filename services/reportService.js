@@ -1233,15 +1233,36 @@ export function summarizeStudentsByLevel(records, levels) {
 }
 
 export async function buildLevelSummaryReport({ month, year }) {
-    const records = await buildMonthlyReport({ month, year });
-    const { rows: levels } = await pool.query(`
-        SELECT sub.subject_code, lm.level_code
-        FROM ${TABLE_SCHEMA}.level_master lm
-        JOIN ${TABLE_SCHEMA}.subject_master sub ON sub.subject_id = lm.subject_id
-        WHERE lm.level_type = 1 AND sub.subject_code IN ('ME', 'EFL', 'TRP')
-        ORDER BY lm.subject_id, lm.level_master_id
-    `);
-    return summarizeStudentsByLevel(records, levels);
+    const normalizedMonth = Number(month);
+    const normalizedYear = Number(year);
+
+    if (!Number.isInteger(normalizedMonth) || normalizedMonth < 1 || normalizedMonth > 12) {
+        throw httpError(400, "เดือนไม่ถูกต้อง");
+    }
+
+    if (!Number.isInteger(normalizedYear) || normalizedYear < 2000 || normalizedYear > 2600) {
+        throw httpError(400, "ปีไม่ถูกต้อง");
+    }
+
+    const [enrollmentIds, levelsResult] = await Promise.all([
+        loadBilledEnrollmentIds({ month: normalizedMonth, year: normalizedYear }),
+        pool.query(`
+            SELECT sub.subject_code, lm.level_code
+            FROM ${TABLE_SCHEMA}.level_master lm
+            JOIN ${TABLE_SCHEMA}.subject_master sub ON sub.subject_id = lm.subject_id
+            WHERE lm.level_type = 1 AND sub.subject_code IN ('ME', 'EFL', 'TRP')
+            ORDER BY lm.subject_id, lm.level_master_id
+        `)
+    ]);
+    const base = enrollmentIds.length ? await loadEnrollmentBase(enrollmentIds) : [];
+    const records = base.map((row) => ({
+        ID: row.enrollment_id,
+        StudentId: row.student_id,
+        Subject: row.subject_code || "",
+        EnrollmentLevelCode: row.enrollment_level_code || "",
+        EnrollmentStatusCode: row.status1_code || ""
+    }));
+    return summarizeStudentsByLevel(records, levelsResult.rows);
 }
 
 // Event membership comes from enrollment_status for the selected period, billed or not.

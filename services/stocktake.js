@@ -1,12 +1,13 @@
-import ExcelJS from "exceljs";
 import { createHash } from "node:crypto";
 import { httpError } from "./httpError.js";
+import { loadExcel } from "./excelExportService.js";
 
 const subjects = { MT: "ME", ELE: "EFL", TT: "TRP", PST: "ME" };
 
 export async function readCounts(files) {
   if (!Array.isArray(files) || !files.length || files.length > 4)
     throw httpError(400, "เลือกไฟล์ 1 ถึง 4 ไฟล์");
+  const ExcelJS = await loadExcel();
   const groups = new Set();
   const counts = [];
   let blanks = 0;

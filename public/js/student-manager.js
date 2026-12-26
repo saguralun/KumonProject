@@ -1042,8 +1042,6 @@ async function returnCd(button) {
         resultRequestId = profileRequest + 1;
         await loadProfile(studentId, { preferredEnrollmentId: state.selectedEnrollmentId });
         if (state.selectedStudentId !== studentId || resultRequestId !== profileRequest) return;
-        await loadHistory();
-        if (state.selectedStudentId !== studentId || resultRequestId !== profileRequest) return;
         setStatus(data.stockReturned ? "เอา CD คืนแล้ว และคืนสต็อก 1 แผ่น"
             : receivedCd ? "เอา CD คืนแล้ว (ยังไม่ได้ตัดสต็อก)" : "ยกเลิกรายการ CD แล้ว สต็อกไม่เปลี่ยน");
     } catch (error) {
@@ -1054,17 +1052,25 @@ async function returnCd(button) {
     }
 }
 
+const pendingBillingCancels = new Set();
+const pendingStatusDeletes = new Set();
+
 async function cancelBilling(billingId) {
     if (!billingId || !state.selectedStudentId) {
         return;
     }
     const studentId = state.selectedStudentId, enrollmentId = state.selectedEnrollmentId;
+    const pendingKey = `${studentId}:${billingId}`;
+    if (pendingBillingCancels.has(pendingKey)) {
+        return;
+    }
 
     if (!await confirmAction(`ยกเลิกบิล #${billingId} ใช่ไหม? สถานะที่แก้ภายหลังจะไม่ถูกย้อนกลับ`)) {
         return;
     }
-    if (state.selectedStudentId !== studentId) return;
+    if (state.selectedStudentId !== studentId || pendingBillingCancels.has(pendingKey)) return;
 
+    pendingBillingCancels.add(pendingKey);
     setStatus("กำลังยกเลิกบิล...");
 
     try {
@@ -1074,16 +1080,22 @@ async function cancelBilling(billingId) {
 
         if (state.selectedStudentId === studentId) {
             await loadProfile(studentId, { preferredEnrollmentId: enrollmentId });
-            await loadHistory();
         }
         setStatus(`ยกเลิกบิลแล้ว${data.warning ? ' • ' + data.warning : ''}`);
     } catch (error) {
         setStatus(error.message, "error");
+    } finally {
+        pendingBillingCancels.delete(pendingKey);
     }
 }
 
 async function deleteStatusHistoryEntry(enrollmentStatusId) {
     if (!enrollmentStatusId || !state.selectedStudentId) {
+        return;
+    }
+    const studentId = state.selectedStudentId;
+    const pendingKey = `${studentId}:${enrollmentStatusId}`;
+    if (pendingStatusDeletes.has(pendingKey)) {
         return;
     }
 
@@ -1092,19 +1104,27 @@ async function deleteStatusHistoryEntry(enrollmentStatusId) {
     )) {
         return;
     }
+    if (state.selectedStudentId !== studentId || pendingStatusDeletes.has(pendingKey)) {
+        return;
+    }
 
+    pendingStatusDeletes.add(pendingKey);
     setStatus("กำลังลบรายการ...");
 
     try {
         await requestJson(
-            `/api/students/${encodeURIComponent(state.selectedStudentId)}/history/status/${encodeURIComponent(enrollmentStatusId)}`,
+            `/api/students/${encodeURIComponent(studentId)}/history/status/${encodeURIComponent(enrollmentStatusId)}`,
             { method: "DELETE" }
         );
 
-        await loadHistory();
+        if (state.selectedStudentId === studentId) {
+            await loadHistory();
+        }
         setStatus("ลบรายการแล้ว");
     } catch (error) {
         setStatus(error.message, "error");
+    } finally {
+        pendingStatusDeletes.delete(pendingKey);
     }
 }
 

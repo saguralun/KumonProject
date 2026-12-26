@@ -28,9 +28,15 @@ export function createKsisSharedWorkspace({ applyContext, setStatus }) {
       // Existing tabs on an older server keep working; never turn a failed sync into permission to save.
     } finally { fetching = false; }
   }
-  const timer = setInterval(() => { void refresh(); }, 1000);
+  const timer = setInterval(() => {
+    if (document.visibilityState === 'hidden') return;
+    void refresh();
+  }, 1000);
   window.addEventListener('pagehide', () => clearInterval(timer), { once: true });
   window.addEventListener('focus', () => { void refresh(true); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void refresh(true);
+  });
   return { refresh,
     subscribe(view, listener) { listeners.set(view, listener); if (snapshot) listener(toolState(view), { busy: snapshot.busy, active: snapshot.activeView === view, connection: snapshot.connection }); },
     async confirm(view, previewId, confirmed) {

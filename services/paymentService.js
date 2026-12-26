@@ -383,35 +383,37 @@ export async function getPaymentStatus({
         normalizedQuery ? `%${normalizedQuery}%` : null,
         normalizedLimit
     ];
-    const result = await pool.query(`
-        ${paymentStatusCte}
-        SELECT *
-        FROM payment_rows
-        WHERE ($5 = 'all')
-           OR ($5 = payment_state)
-        ORDER BY
-            CASE payment_state WHEN 'unpaid' THEN 0 WHEN 'partial' THEN 1 ELSE 2 END,
-            first_name,
-            last_name,
-            student_id,
-            billing_date DESC NULLS LAST,
-            billing_id DESC NULLS LAST
-        LIMIT $7
-    `, params);
     const summaryParams = params.slice(0, 5).concat(null);
-    const summaryResult = await pool.query(`
-        ${paymentStatusCte}
-        SELECT
-            COUNT(*)::int AS total_students,
-            COUNT(*) FILTER (WHERE payment_state = 'paid')::int AS paid_students,
-            COUNT(*) FILTER (WHERE payment_state = 'partial')::int AS partial_students,
-            COUNT(*) FILTER (WHERE payment_state = 'unpaid')::int AS unpaid_students,
-            COALESCE(SUM(period_net_amount), 0)::numeric AS total_net_amount,
-            COALESCE(SUM(expected_net_amount), 0)::numeric AS expected_net_amount,
-            COALESCE(SUM(unpaid_net_amount), 0)::numeric AS unpaid_net_amount
-        FROM student_billing
-        WHERE ($5::text IS NOT NULL OR $5::text IS NULL)
-    `, summaryParams);
+    const [result, summaryResult] = await Promise.all([
+        pool.query(`
+            ${paymentStatusCte}
+            SELECT *
+            FROM payment_rows
+            WHERE ($5 = 'all')
+               OR ($5 = payment_state)
+            ORDER BY
+                CASE payment_state WHEN 'unpaid' THEN 0 WHEN 'partial' THEN 1 ELSE 2 END,
+                first_name,
+                last_name,
+                student_id,
+                billing_date DESC NULLS LAST,
+                billing_id DESC NULLS LAST
+            LIMIT $7
+        `, params),
+        pool.query(`
+            ${paymentStatusCte}
+            SELECT
+                COUNT(*)::int AS total_students,
+                COUNT(*) FILTER (WHERE payment_state = 'paid')::int AS paid_students,
+                COUNT(*) FILTER (WHERE payment_state = 'partial')::int AS partial_students,
+                COUNT(*) FILTER (WHERE payment_state = 'unpaid')::int AS unpaid_students,
+                COALESCE(SUM(period_net_amount), 0)::numeric AS total_net_amount,
+                COALESCE(SUM(expected_net_amount), 0)::numeric AS expected_net_amount,
+                COALESCE(SUM(unpaid_net_amount), 0)::numeric AS unpaid_net_amount
+            FROM student_billing
+            WHERE ($5::text IS NOT NULL OR $5::text IS NULL)
+        `, summaryParams)
+    ]);
     const summary = summaryResult.rows[0] || {};
 
     return {

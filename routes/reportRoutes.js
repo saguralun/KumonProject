@@ -11,6 +11,7 @@ import {
 } from "../services/reportService.js";
 import { buildParentMeetingReport, getLatestBillingPeriod } from "../services/parentMeetingReportService.js";
 import { buildParentMeetingWorkbook } from "../services/excelExportService.js";
+import { streamWorkbook } from "./exportRoutes.js";
 
 const router = express.Router();
 
@@ -50,15 +51,9 @@ router.get("/parent-meeting-export", async (req, res) => {
         }
 
         const workbook = await buildParentMeetingWorkbook({ rows: report.rows });
-        const filename = `kumon-parent-meeting-${report.year}-${String(report.month).padStart(2, "0")}.xlsx`;
-        res.setHeader(
-            "Content-Type",
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        );
-        res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+        const filename = `kumon-parent-meeting-${report.year}-${String(report.month).padStart(2, "0")}`;
         res.setHeader("Cache-Control", "no-store");
-        await workbook.xlsx.write(res);
-        res.end();
+        await streamWorkbook(res, workbook, filename);
     } catch (error) {
         if (!res.headersSent) {
             sendError(res, error);

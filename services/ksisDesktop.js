@@ -1,9 +1,19 @@
 import path from 'node:path';
-import { _electron } from 'playwright-core';
 import { parse } from 'cookie';
 import { httpError } from './httpError.js';
 import { installDesktopDownloads } from './desktopDownloadService.js';
 import { reportStartupStage } from './startupProgressService.js';
+
+let playwrightModule;
+function loadPlaywright() {
+    if (!playwrightModule) {
+        playwrightModule = import('playwright-core').catch((error) => {
+            playwrightModule = undefined;
+            throw error;
+        });
+    }
+    return playwrightModule;
+}
 
 const REPORT_URL = 'https://kao.ksis.kumon.com/kth/#/reportbeditgrid';
 const DESKTOP_ENTRY = path.resolve('desktop/main.cjs');
@@ -23,6 +33,7 @@ export async function createApplicationDesktop({ origin, profileDirectory, confi
     onStartupStage('desktop');
     let application;
     try {
+        const { _electron } = await loadPlaywright();
         application = await _electron.launch({ args: ['--remote-debugging-address=127.0.0.1', DESKTOP_ENTRY], cwd: process.cwd(),
             env: { ...desktopEnvironment(origin, profileDirectory), KUMON_DESKTOP_MAIN: '1', KUMON_DESKTOP_OWNER_PID: String(process.pid) }, chromiumSandbox: true, acceptDownloads: true, timeout: 30000 });
     } catch (error) { onStartupStage('error'); throw error; }
@@ -91,6 +102,7 @@ export function desktopAppCookie(header, origin) {
 
 export async function createKsisDesktop({ origin, profileDirectory, cookieHeader, configureContext }) {
     const cookie = desktopAppCookie(cookieHeader, origin);
+    const { _electron } = await loadPlaywright();
     const application = await _electron.launch({ args: ['--remote-debugging-address=127.0.0.1', path.resolve('desktop/main.cjs')], cwd: process.cwd(),
         env: desktopEnvironment(origin, profileDirectory), chromiumSandbox: true, acceptDownloads: false, timeout: 30000 });
     try {

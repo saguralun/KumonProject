@@ -663,11 +663,14 @@ function renderWsGraph(data) {
     `;
 }
 
+let wsGraphRequest = 0;
+
 export async function loadWsGraph() {
     if (!state.selectedStudentId) {
         return;
     }
 
+    const requestId = ++wsGraphRequest;
     els.wsGraphWrap.innerHTML = `<div class="empty-state">กำลังโหลดกราฟ...</div>`;
     const params = new URLSearchParams({
         range: state.wsGraphRange
@@ -681,6 +684,9 @@ export async function loadWsGraph() {
         const data = await requestJson(
             `/api/students/${encodeURIComponent(state.selectedStudentId)}/ws-graph?${params.toString()}`
         );
+        if (requestId !== wsGraphRequest) {
+            return;
+        }
         const enrollment = selectedEnrollment();
         const rangeLabel = state.wsGraphRange === "all"
             ? "ทั้งหมด"
@@ -689,6 +695,9 @@ export async function loadWsGraph() {
         els.wsGraphSubtitle.textContent = `${enrollment ? `${enrollment.subjectCode} #${enrollment.enrollmentId}` : "ทุกวิชา"} • ${rangeLabel} • ${data.rows.length} records`;
         renderWsGraph(data);
     } catch (error) {
+        if (requestId !== wsGraphRequest) {
+            return;
+        }
         els.wsGraphWrap.innerHTML = `<div class="empty-state">${escapeHtml(error.message)}</div>`;
     }
 }

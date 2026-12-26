@@ -98,18 +98,32 @@ function renderWeekdays(groups) {
   });
 }
 
+let loadSchedulesRequest = 0;
+
 async function loadSchedules() {
+  const requestId = ++loadSchedulesRequest;
+  els.refreshButton.disabled = true;
   setStatus("กำลังโหลด...");
 
   try {
     const data = await requestApi("/api/system/opening-schedules");
+    if (requestId !== loadSchedulesRequest) {
+      return;
+    }
     renderWeekdayOptions(data.weekdays);
     renderSummary(data.summary);
     renderWeekdays(data.schedulesByWeekday);
     setStatus("พร้อมใช้งาน");
   } catch (error) {
+    if (requestId !== loadSchedulesRequest) {
+      return;
+    }
     setStatus(error.message, "error");
     els.weekdayGrid.innerHTML = `<div class="empty-day">${escapeHtml(error.message)}</div>`;
+  } finally {
+    if (requestId === loadSchedulesRequest) {
+      els.refreshButton.disabled = false;
+    }
   }
 }
 

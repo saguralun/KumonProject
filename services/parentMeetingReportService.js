@@ -329,17 +329,17 @@ function resolveEnrollmentPacket(enrollment, periodWsByEnrollmentId, fallbackWsB
 }
 
 function compareStudents(a, b) {
+    const gradeA = a.schoolGradeId ?? Number.MAX_SAFE_INTEGER;
+    const gradeB = b.schoolGradeId ?? Number.MAX_SAFE_INTEGER;
+    if (gradeA !== gradeB) {
+        return gradeA - gradeB;
+    }
+
     const nickA = a.nickname || "";
     const nickB = b.nickname || "";
     const byNickname = nickA.localeCompare(nickB, "th");
     if (byNickname !== 0) {
         return byNickname;
-    }
-
-    const gradeA = a.schoolGradeId ?? Number.MAX_SAFE_INTEGER;
-    const gradeB = b.schoolGradeId ?? Number.MAX_SAFE_INTEGER;
-    if (gradeA !== gradeB) {
-        return gradeA - gradeB;
     }
 
     const byFirstName = (a.firstName || "").localeCompare(b.firstName || "", "th");

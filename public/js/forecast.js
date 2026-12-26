@@ -31,6 +31,9 @@ const els = {
 };
 
 let lastForecastData = null;
+let lastStockData = null;
+let stockViewRequest = 0;
+let forecastRequest = 0;
 let activeSubjectCode = null;
 let lastOrderPlan = [];
 let lastCdOrderPlan = [];
@@ -745,17 +748,29 @@ function renderOrderSuggestionTable() {
   });
 }
 
+async function loadStockPlanForCurrentForecast() {
+  if (!lastStockData) {
+    lastStockData = await requestJson("/api/stock-summary");
+  }
+  return {
+    orderPlan: computeOrderPlan((lastForecastData && lastForecastData.rows) || [], lastStockData),
+    cdOrderPlan: computeCdOrderPlan((lastForecastData && lastForecastData.cdRows) || [], lastStockData)
+  };
+}
+
 async function loadOrderSuggestion() {
   if (!forecastReady()) return;
+  const requestId = ++stockViewRequest;
   els.exportOrderButton.disabled = true;
   els.orderSuggestionTableWrap.innerHTML = `<div class="empty-state">กำลังคำนวณ...</div>`;
   els.orderCdSuggestionTableWrap.innerHTML = `<div class="empty-state">กำลังคำนวณ...</div>`;
 
   try {
-    const stockData = await requestJson("/api/stock-summary");
+    const { orderPlan, cdOrderPlan } = await loadStockPlanForCurrentForecast();
+    if (requestId !== stockViewRequest) return;
 
-    lastOrderPlan = computeOrderPlan((lastForecastData && lastForecastData.rows) || [], stockData);
-    lastCdOrderPlan = computeCdOrderPlan((lastForecastData && lastForecastData.cdRows) || [], stockData);
+    lastOrderPlan = orderPlan;
+    lastCdOrderPlan = cdOrderPlan;
 
     // activeSubjectCode is already set from the forecast run that unlocked
     // this button — reuse it so the order view opens on whichever subject
@@ -763,6 +778,7 @@ async function loadOrderSuggestion() {
     renderOrderSuggestionTable();
     els.exportOrderButton.disabled = false;
   } catch (error) {
+    if (requestId !== stockViewRequest) return;
     els.orderSuggestionTableWrap.innerHTML = `<div class="empty-state">${escapeHtml(error.message)}</div>`;
     els.orderCdSuggestionTableWrap.innerHTML = "";
   }
@@ -787,15 +803,17 @@ function renderExpectedStockTable() {
 
 async function loadExpectedStock() {
   if (!forecastReady()) return;
+  const requestId = ++stockViewRequest;
   els.exportExpectedStockButton.disabled = true;
   els.expectedStockTableWrap.innerHTML = `<div class="empty-state">กำลังคำนวณ...</div>`;
   els.expectedStockCdTableWrap.innerHTML = `<div class="empty-state">กำลังคำนวณ...</div>`;
 
   try {
-    const stockData = await requestJson("/api/stock-summary");
+    const { orderPlan, cdOrderPlan } = await loadStockPlanForCurrentForecast();
+    if (requestId !== stockViewRequest) return;
 
-    lastOrderPlan = computeOrderPlan((lastForecastData && lastForecastData.rows) || [], stockData);
-    lastCdOrderPlan = computeCdOrderPlan((lastForecastData && lastForecastData.cdRows) || [], stockData);
+    lastOrderPlan = orderPlan;
+    lastCdOrderPlan = cdOrderPlan;
 
     const days = lastForecastData?.params?.days;
 
@@ -806,14 +824,17 @@ async function loadExpectedStock() {
     renderExpectedStockTable();
     els.exportExpectedStockButton.disabled = false;
   } catch (error) {
+    if (requestId !== stockViewRequest) return;
     els.expectedStockTableWrap.innerHTML = `<div class="empty-state">${escapeHtml(error.message)}</div>`;
     els.expectedStockCdTableWrap.innerHTML = "";
   }
 }
 
 async function generateForecast({ force = false } = {}) {
+  const requestId = ++forecastRequest;
+  stockViewRequest += 1;
   const days = Number(els.forecastDays.value);
-  lastForecastData = null; lastOrderPlan = []; lastCdOrderPlan = [];
+  lastForecastData = null; lastStockData = null; lastOrderPlan = []; lastCdOrderPlan = [];
   renderForecastWarnings(null);
   els.orderButton.disabled = els.expectedStockButton.disabled = true;
   els.exportForecastButton.disabled = els.exportOrderButton.disabled = els.exportExpectedStockButton.disabled = true;
@@ -831,6 +852,7 @@ async function generateForecast({ force = false } = {}) {
       force: String(force)
     });
     const data = await requestJson(`/api/forecast?${params.toString()}`);
+    if (requestId !== forecastRequest) return;
 
     lastForecastData = data;
     const incomplete = missingForecastCount(data) > 0;
@@ -858,14 +880,17 @@ async function generateForecast({ force = false } = {}) {
     ].join(" • ");
     setStatus(incomplete ? `Forecast ยังไม่ครบ ขาดค่าเฉลี่ย ${missingForecastCount(data)} รายวิชา โปรดตรวจรายละเอียด` : `${data.cache.cacheAction} • Forecast แล้ว`, incomplete ? 'error' : 'neutral');
   } catch (error) {
+    if (requestId !== forecastRequest) return;
     els.forecastTableWrap.innerHTML = `<div class="empty-state">${escapeHtml(error.message)}</div>`;
     els.cdForecastTableWrap.innerHTML = `<div class="empty-state">${escapeHtml(error.message)}</div>`;
     els.forecastSummary.innerHTML = "";
     els.resultSubtitle.textContent = "ยังไม่มีผลลัพธ์";
     setStatus(error.message, "error");
   } finally {
-    els.forecastButton.disabled = false;
-    els.recalculateForecastButton.disabled = false;
+    if (requestId === forecastRequest) {
+      els.forecastButton.disabled = false;
+      els.recalculateForecastButton.disabled = false;
+    }
   }
 }
 

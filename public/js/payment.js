@@ -50,6 +50,8 @@ const state = {
     receipt: null,
     partialReceiptDraft: null,
     receiptPreviewRequest: 0,
+    paymentStatusRequest: 0,
+    printerStatusRequest: 0,
     isLoadingReceipt: false,
     paymentMethods: [],
     isReceivingPayment: false,
@@ -420,6 +422,7 @@ function renderRows(rows) {
 }
 
 async function loadPaymentStatus() {
+    const requestId = ++state.paymentStatusRequest;
     const period = selectedPeriod();
     const params = new URLSearchParams({
         billingMonth: String(period.billingMonth),
@@ -430,11 +433,15 @@ async function loadPaymentStatus() {
         limit: "1000"
     });
 
+    els.paymentTableWrap.setAttribute("aria-busy", "true");
     setStatus("กำลังโหลด...");
     els.resultSubtitle.textContent = "กำลังโหลด...";
 
     try {
         const data = await requestJson(`/api/payment/status?${params.toString()}`);
+        if (requestId !== state.paymentStatusRequest) {
+            return false;
+        }
 
         state.rows = data.rows || [];
         renderSummary(data.summary || {});
@@ -445,9 +452,16 @@ async function loadPaymentStatus() {
         setStatus("พร้อมใช้งาน");
         return true;
     } catch (error) {
+        if (requestId !== state.paymentStatusRequest) {
+            return false;
+        }
         els.paymentTableWrap.innerHTML = `<div class="empty-state">${escapeHtml(error.message)}</div>`;
         setStatus(error.message, "error");
         return false;
+    } finally {
+        if (requestId === state.paymentStatusRequest) {
+            els.paymentTableWrap.removeAttribute("aria-busy");
+        }
     }
 }
 
@@ -1105,12 +1119,16 @@ function applyPrinterConnected(connected) {
 }
 
 async function checkPrinterStatus() {
+    const requestId = ++state.printerStatusRequest;
     els.printerStatusBadge.classList.remove("is-connected", "is-disconnected");
     els.printerStatusText.textContent = "🖨️ กำลังเช็ค...";
     applyPrinterConnected(false);
 
     try {
         const data = await requestJson("/api/payment/printer-status");
+        if (requestId !== state.printerStatusRequest) {
+            return;
+        }
 
         if (!data.supported) {
             els.printerStatusText.textContent = "🖨️ เช็คไม่ได้";
@@ -1126,6 +1144,9 @@ async function checkPrinterStatus() {
         els.printerStatusBadge.title = `${data.detail} (กดเพื่อเช็คใหม่)`;
         applyPrinterConnected(data.connected === true);
     } catch (error) {
+        if (requestId !== state.printerStatusRequest) {
+            return;
+        }
         els.printerStatusText.textContent = "🖨️ เช็คไม่ได้";
         els.printerStatusBadge.title = error.message;
     }

@@ -50,6 +50,12 @@ const PUBLIC_DIR = path.join(process.cwd(), "public");
 // export payload (every level x packet in the pivot, sent as JSON).
 app.use(express.json({ limit: "5mb" }));
 
+// Prevent browsers/proxies from serving stale authenticated API responses via ETag.
+app.use("/api", (_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
+
 app.use(session({
   store: new PgSession({
     pool,

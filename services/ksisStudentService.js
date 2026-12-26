@@ -1,4 +1,3 @@
-import { chromium } from "playwright-core";
 import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
@@ -6,6 +5,17 @@ import { httpError } from "./httpError.js";
 import { normalizeKsisStudentUrl, readKsisStudentDocument, normalizeKsisStudentData } from "./ksisStudentData.js";
 import { createKsisDesktop, desktopAppCookie } from "./ksisDesktop.js";
 import { mainDesktop } from './appDesktop.js';
+
+let playwrightModule;
+function loadPlaywright() {
+    if (!playwrightModule) {
+        playwrightModule = import("playwright-core").catch((error) => {
+            playwrightModule = undefined;
+            throw error;
+        });
+    }
+    return playwrightModule;
+}
 
 const sessions = new Map();
 
@@ -80,6 +90,7 @@ export async function withKsisPage({ sourceUrl, userId, allowPendingDraft = fals
         if (!session.context) {
             if (mainDesktop.current()) throw httpError(409, 'กรุณาเปิดเมนู K-sis และเข้าสู่ระบบในหน้าต่าง KumonDB ก่อนอ่านข้อมูลนักเรียน ไม่เปิด Chrome แยก');
             try {
+                const { chromium } = await loadPlaywright();
                 session.context = await chromium.launchPersistentContext(ksisProfileDirectory(key), {
                     channel: "chrome", headless: false, viewport: null, chromiumSandbox: true,
                     acceptDownloads: false, serviceWorkers: "block", timeout: 20000

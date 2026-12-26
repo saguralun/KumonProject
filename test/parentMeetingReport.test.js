@@ -74,7 +74,7 @@ test("formatParentMeetingResult maps KumonDB sync codes, TRP II/III, and month-e
     }), "-");
 });
 
-test("buildParentMeetingReport auto-selects latest billing month, filters A, sorts Thai nickname then grade, and resolves fallback WS", async (t) => {
+test("buildParentMeetingReport auto-selects latest billing month, filters A, sorts grade then Thai nickname, and resolves fallback WS", async (t) => {
     const queries = [];
     t.mock.method(pool, "query", async (sql, params) => {
         queries.push({ sql, params });
@@ -89,21 +89,28 @@ test("buildParentMeetingReport auto-selects latest billing month, filters A, sor
             assert.ok(sql.includes("MIN(e_all.en_start_date)"));
             return {
                 rows: [
-                    // Student 2 (nickname เอ, ป.2 -> higher grade_id than อ.3)
+                    // Student 2 (ป.2, nickname เอ -> comes after Student 4 in ป.2)
                     {
                         enrollment_id: 201, student_id: 2, first_name: "สมชาย", last_name: "ใจดี",
                         nickname: "เอ", school_grade_id: 5, school_grade_class: "ป.2", mobile: "0800000002",
                         subject_code: "ME", earliest_start_date: "2024-12-01",
                         current_level_code: "D", current_level_type: 1, start_level_code: "A", start_worksheet_no: 1
                     },
-                    // Student 3 (nickname เอ, อ.3 -> same nickname, lower grade_id so comes before Student 2)
+                    // Student 4 (ป.2, nickname กานต์ -> same grade as Student 2, earlier Thai nickname so comes first in ป.2)
+                    {
+                        enrollment_id: 401, student_id: 4, first_name: "พิมพ์", last_name: "ดีงาม",
+                        nickname: "กานต์", school_grade_id: 5, school_grade_class: "ป.2", mobile: "0800000004",
+                        subject_code: "ME", earliest_start_date: "2025-12-01",
+                        current_level_code: "B", current_level_type: 1, start_level_code: "B", start_worksheet_no: 1
+                    },
+                    // Student 3 (อ.3, nickname เอ -> lowest grade_id so comes first overall)
                     {
                         enrollment_id: 301, student_id: 3, first_name: "นภา", last_name: "สดใส",
                         nickname: "เอ", school_grade_id: 3, school_grade_class: "อ.3", mobile: "",
                         subject_code: "EFL", earliest_start_date: "2026-04-01",
                         current_level_code: "3A", current_level_type: 1, start_level_code: "3A", start_worksheet_no: 11
                     },
-                    // Student 1 (nickname ก้อง, ป.3 -> comes first by Thai nickname)
+                    // Student 1 (ป.3, nickname ก้อง -> highest grade_id so comes last despite earlier nickname)
                     // ME has period WS (including capped 200), EFL uses fallback prior WS, TRP uses enrollment current level only (no packet)
                     {
                         enrollment_id: 101, student_id: 1, first_name: "ธนากร", last_name: "รุ่งเรือง",
@@ -139,7 +146,7 @@ test("buildParentMeetingReport auto-selects latest billing month, filters A, sor
         }
 
         if (sql.includes("WITH latest_period AS")) {
-            assert.deepEqual(params, [[301, 102, 103], 12, 2026]);
+            assert.deepEqual(params, [[401, 301, 102, 103], 12, 2026]);
             assert.ok(sql.includes("lm.level_type = 1"));
             return {
                 rows: [
@@ -154,26 +161,10 @@ test("buildParentMeetingReport auto-selects latest billing month, filters A, sor
     const report = await buildParentMeetingReport();
     assert.equal(report.month, 12);
     assert.equal(report.year, 2026);
-    assert.equal(report.rows.length, 3);
+    assert.equal(report.rows.length, 4);
 
     assert.deepEqual(report.rows[0], {
         no: 1,
-        firstName: "ธนากร",
-        lastName: "รุ่งเรือง",
-        nickname: "ก้อง",
-        grade: "ป.3",
-        study: "5Y 9M",
-        phone: "080-000-0001",
-        meNow: "F200",
-        meResult: "3-Year",
-        eflNow: "F200",
-        eflResult: "3-Year",
-        trpNow: "BII",
-        trpResult: "-"
-    });
-
-    assert.deepEqual(report.rows[1], {
-        no: 2,
         firstName: "นภา",
         lastName: "สดใส",
         nickname: "เอ",
@@ -183,6 +174,22 @@ test("buildParentMeetingReport auto-selects latest billing month, filters A, sor
         meNow: "-",
         meResult: "-",
         eflNow: "3A20",
+        eflResult: "-",
+        trpNow: "-",
+        trpResult: "-"
+    });
+
+    assert.deepEqual(report.rows[1], {
+        no: 2,
+        firstName: "พิมพ์",
+        lastName: "ดีงาม",
+        nickname: "กานต์",
+        grade: "ป.2",
+        study: "1Y",
+        phone: "080-000-0004",
+        meNow: "B10",
+        meResult: "-",
+        eflNow: "-",
         eflResult: "-",
         trpNow: "-",
         trpResult: "-"
@@ -201,6 +208,22 @@ test("buildParentMeetingReport auto-selects latest billing month, filters A, sor
         eflNow: "-",
         eflResult: "-",
         trpNow: "-",
+        trpResult: "-"
+    });
+
+    assert.deepEqual(report.rows[3], {
+        no: 4,
+        firstName: "ธนากร",
+        lastName: "รุ่งเรือง",
+        nickname: "ก้อง",
+        grade: "ป.3",
+        study: "5Y 9M",
+        phone: "080-000-0001",
+        meNow: "F200",
+        meResult: "3-Year",
+        eflNow: "F200",
+        eflResult: "3-Year",
+        trpNow: "BII",
         trpResult: "-"
     });
 
